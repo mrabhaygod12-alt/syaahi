@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useEffect, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { requestJson, ServiceRequestError } from "@/lib/http-client";
 import { useAccount } from "@/components/WorkspaceProvider";
@@ -14,6 +14,7 @@ import {
   ChartNoAxesCombined,
   ShieldCheck,
   MessageSquare,
+  GraduationCap,
 } from "lucide-react";
 import "./admin.css";
 export default function AdminShell({
@@ -24,18 +25,64 @@ export default function AdminShell({
   const [navOpen, setNavOpen] = useState(false),
     [filter, setFilter] = useState(""),
     [inspectQuery, setInspectQuery] = useState("");
+  const [compact, setCompact] = useState(false);
   const path = usePathname(),
     router = useRouter(),
     account = useAccount(),
     [access, setAccess] = useState<any>(null),
     [accountRevision, setAccountRevision] = useState(0),
     [error, setError] = useState("");
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const navigation = useRef<HTMLElement>(null);
   useEffect(() => {
     const refreshAccess = () => setAccountRevision((revision) => revision + 1);
     window.addEventListener("syaahi:account-updated", refreshAccess);
     return () =>
       window.removeEventListener("syaahi:account-updated", refreshAccess);
   }, []);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1100px)");
+    const update = () => setCompact(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    if (!navOpen || !compact) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const firstLink = navigation.current?.querySelector<HTMLElement>(
+      "a[href], input, button",
+    );
+    firstLink?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setNavOpen(false);
+        menuButton.current?.focus();
+      }
+      if (event.key !== "Tab" || !navigation.current) return;
+      const focusable = Array.from(
+        navigation.current.querySelectorAll<HTMLElement>(
+          "a[href], input:not([disabled]), button:not([disabled])",
+        ),
+      ).filter((item) => item.offsetParent !== null);
+      if (!focusable.length) return;
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [navOpen, compact]);
   useEffect(() => {
     const controller = new AbortController();
     setAccess(null);
@@ -97,7 +144,8 @@ export default function AdminShell({
     ["Support", "/admin/support", access.scopes.support],
     ["Growth", "/admin/growth", access.scopes.editorial],
     ["Reviews", "/admin/reviews", access.scopes.editorial],
-    ["Security", "/admin/security", true],
+    ["Security", "/admin/security", access.scopes.security],
+    ["Campus", "/admin/campus", access.scopes.editorial],
   ];
   const icons = [
     LayoutDashboard,
@@ -108,6 +156,7 @@ export default function AdminShell({
     ChartNoAxesCombined,
     MessageSquare,
     ShieldCheck,
+    GraduationCap,
   ];
   return (
     <div
@@ -119,6 +168,7 @@ export default function AdminShell({
           Syaahii<span>Control room</span>
         </a>
         <button
+          ref={menuButton}
           type="button"
           aria-label={
             navOpen
@@ -126,6 +176,7 @@ export default function AdminShell({
               : "Open administration navigation"
           }
           aria-expanded={navOpen}
+          aria-controls="admin-navigation"
           onClick={() => setNavOpen(!navOpen)}
         >
           <Menu size={22} />
@@ -136,10 +187,7 @@ export default function AdminShell({
             aria-label="Find administration page"
             placeholder="Find a control…"
             value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value);
-              setNavOpen(true);
-            }}
+            onChange={(e) => setFilter(e.target.value)}
           />
         </label>
         <a className="admin-account" href="/admin/security">
@@ -154,10 +202,20 @@ export default function AdminShell({
         <button
           className="admin-nav-backdrop"
           aria-label="Close navigation"
-          onClick={() => setNavOpen(false)}
+          onClick={() => {
+            setNavOpen(false);
+            menuButton.current?.focus();
+          }}
         />
       )}
-      <nav className="admin-nav" aria-label="Administration">
+      <nav
+        ref={navigation}
+        id="admin-navigation"
+        className="admin-nav"
+        aria-label="Administration"
+        aria-hidden={compact && !navOpen}
+        inert={compact && !navOpen}
+      >
         <p className="admin-nav-label">PLATFORM</p>
         {access.scopes.users && (
           <form
@@ -214,6 +272,15 @@ export default function AdminShell({
               </a>
             ))}
         </div>
+        <label className="admin-search admin-search-mobile">
+          <Search size={18} aria-hidden="true" />
+          <input
+            aria-label="Find administration page"
+            placeholder="Find a control…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </label>
         <div className="admin-nav-bottom">
           <p>Every change has an owner.</p>
           <a href="/dashboard">Return to workspace</a>

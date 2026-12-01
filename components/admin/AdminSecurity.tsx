@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { requestJson, ServiceRequestError } from "@/lib/http-client";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import SessionSecurity from "@/components/SessionSecurity";
+import AdminSecurityCases from "@/components/admin/AdminSecurityCases";
 
 interface Status {
   configured: boolean;
@@ -399,6 +400,7 @@ export default function AdminSecurity() {
           </section>
         )
       )}
+      <AdminSecurityCases />
       <SessionSecurity />
     </main>
   );

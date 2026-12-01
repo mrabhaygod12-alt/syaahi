@@ -33,7 +33,11 @@ const sections = [
   ],
   [
     "Account and session data",
-    "The service stores your name, email address, salted password hash, and account creation time. Passwords are not stored as plaintext. A hashed session token and expiry are stored on the server; a session cookie signs you in for up to seven days.",
+    "The service stores your name, primary email address, salted password hash, and account creation time. Passwords are not stored as plaintext. A hashed session token and expiry are stored on the server; a session cookie signs you in for up to seven days. Session device class, creation time, and last activity are recorded for session management; activity timestamps are updated at most once every five minutes per active session. Ordinary sign-ins do not store a raw IP address. An optional alternate contact email is stored only after you verify it and is not a sign-in or recovery credential; Resend processes the verification message when configured.",
+  ],
+  [
+    "Security incidents and legal requests",
+    "A short-lived, rotating salted IP hash may be used to limit repeated abusive requests. Raw public IP evidence is captured only when a defined security incident reaches its flag threshold and only if the installation has configured a dedicated encryption key. It is encrypted at rest and scheduled for deletion after 90 days unless a case-specific, reviewed legal hold is approved; if the key is missing or invalid, raw IP evidence is not retained. Approximate IP-derived region and VPN/proxy assessment are unavailable unless an operator configures a named provider and updates this notice; without one they are shown as unknown. A legal-request export is manually verified, limited to a recorded case scope, requires approval by two distinct MFA-verified administrators, and is audit-logged. Syaahi does not automatically send account data to authorities or provide bulk profile exports.",
   ],
   [
     "Google sign-in",
@@ -93,7 +97,7 @@ export default function Policy() {
         lede="A factual description of how this installation handles data."
       />
       <Prose>
-        <p className="small">Updated 3 October 2026 · Current installation</p>
+        <p className="small">Updated 2 December 2026 · Current installation</p>
         {sections.map(([title, body], i) => (
           <section key={title}>
             <H>

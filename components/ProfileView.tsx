@@ -1,5 +1,6 @@
 "use client";
 import SessionSecurity from "./SessionSecurity";
+import AlternateEmailSettings from "./AlternateEmailSettings";
 import { requestJson } from "@/lib/http-client";
 
 import { useEffect, useState, useRef } from "react";
@@ -781,6 +782,7 @@ export default function ProfileView() {
       {/* TAB 3: Security & Verification */}
       {activeTab === "security" && (
         <div style={{ display: "grid", gap: 24, maxWidth: 640 }}>
+          <AlternateEmailSettings />
           <SessionSecurity />
           <div className="card" style={{ padding: 24 }}>
             <h3 style={{ margin: "0 0 10px" }}>Email Verification</h3>

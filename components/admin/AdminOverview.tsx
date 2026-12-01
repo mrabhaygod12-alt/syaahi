@@ -71,6 +71,7 @@ export default function AdminOverview() {
               ["Open content reports", data.openReports],
               ["Active support tickets", data.activeTickets],
               ["Feedback to review", data.pendingReviews],
+              ...(data.scopes.security ? [["Flagged security incidents", data.flaggedSecurityIncidents], ["Cases awaiting second review", data.pendingSecurityCases]] : []),
             ].map(([name, n]) => (
               <section key={name} className="admin-panel">
                 <strong>{Number(n || 0).toLocaleString("en-IN")}</strong>
@@ -120,8 +121,14 @@ export default function AdminOverview() {
               [
                 "Security & sessions",
                 "/admin/security",
-                "Verify your authenticator and revoke devices.",
-                true,
+                "Review flagged incidents and case-scoped security evidence.",
+                data.scopes.security,
+              ],
+              [
+                "Campus applications",
+                "/admin/campus",
+                "Review campus and institution applications.",
+                data.scopes.editorial,
               ],
             ]
               .filter((x) => x[3])

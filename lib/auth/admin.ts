@@ -23,6 +23,7 @@ export function adminEligibility(user: Account | null) {
   const role = user?.adminRole;
   const bootstrap = role === undefined || role === null;
   const root = role === "admin" || (bootstrap && configuredEditorial(user));
+  const security = root || role === "security";
   return {
     users: root,
     editorial: root || role === "editor",
@@ -36,6 +37,7 @@ export function adminEligibility(user: Account | null) {
       root ||
       role === "support" ||
       (bootstrap && includesId(process.env.SUPPORT_ADMIN_IDS)),
+    security,
   };
 }
 export function adminScopes(user: Account | null) {
@@ -60,6 +62,7 @@ export function adminRouteScope(
   if (path?.startsWith("/admin/users")) return "users";
   if (path?.startsWith("/admin/payments")) return "payments";
   if (path?.startsWith("/admin/support")) return "support";
+  if (path?.startsWith("/admin/security")) return "security";
   if (path && /^\/admin\/(publications|campus|growth|reviews)(\/|$)/.test(path))
     return "editorial";
   return null;

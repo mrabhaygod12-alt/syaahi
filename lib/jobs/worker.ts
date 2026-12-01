@@ -10,11 +10,13 @@ import { indexDocumentBatch } from "@/lib/documents/vectors";
 import { processPendingDeck } from "@/lib/presentations/store";
 import { publishDueStories } from "@/lib/writing/publishing";
 import { processPendingAssignments } from "@/lib/assignments/engine";
+import { expiredEvidenceBeforeDelete } from "@/lib/security/evidence";
 const state = globalThis as unknown as {
   syaahiWorker?: ReturnType<typeof setInterval>;
   syaahiHeartbeat?: ReturnType<typeof setInterval>;
   syaahiTick?: boolean;
   syaahiReminderTick?: number;
+  syaahiEvidenceCleanupTick?: number;
 };
 async function recordWorkerHeartbeat() {
   if (!useMongo()) return;
@@ -49,6 +51,10 @@ export function kickWorker(standalone = false) {
       await processPendingDeck();
       await processPendingVideo();
       if (standalone) await indexDocumentBatch();
+      if (Date.now() - (state.syaahiEvidenceCleanupTick || 0) > 60 * 60_000) {
+        await expiredEvidenceBeforeDelete();
+        state.syaahiEvidenceCleanupTick = Date.now();
+      }
       // Email reminders are deliberately throttled; generation keeps priority.
       if (
         standalone &&

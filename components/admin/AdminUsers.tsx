@@ -9,6 +9,13 @@ export default function AdminUsers() {
   const [users, setUsers] = useState<ManagedUser[]>([]),
     [q, setQ] = useState(""),
     [filter, setFilter] = useState("all"),
+    [workspace, setWorkspace] = useState("all"),
+    [roleFilter, setRoleFilter] = useState("all"),
+    [verifiedFilter, setVerifiedFilter] = useState("all"),
+    [sort, setSort] = useState("created_desc"),
+    [cursor, setCursor] = useState<string | null>(null),
+    [nextCursor, setNextCursor] = useState<string | null>(null),
+    [backCursors, setBackCursors] = useState<Array<string | null>>([]),
     [detail, setDetail] = useState<any>(null),
     [name, setName] = useState(""),
     [status, setStatus] = useState("active"),
@@ -19,15 +26,26 @@ export default function AdminUsers() {
     [creditReason, setCreditReason] = useState(""),
     [creditOperationId, setCreditOperationId] = useState(""),
     [creditSuccess, setCreditSuccess] = useState(""),
+    [copiedId, setCopiedId] = useState(""),
     [busy, setBusy] = useState(false),
     [loaded, setLoaded] = useState(false);
-  async function load(term = q, statusFilter = filter) {
+  async function load(
+    term = q,
+    statusFilter = filter,
+    pageCursor: string | null = cursor,
+    workspaceFilter = workspace,
+    roleValue = roleFilter,
+    verifiedValue = verifiedFilter,
+    sortValue = sort,
+  ) {
     setError("");
-    const r = await requestJson(
-      `/api/admin/users?q=${encodeURIComponent(term)}&status=${statusFilter}`,
-    );
+    const params = new URLSearchParams({ q: term, status: statusFilter, workspace: workspaceFilter, role: roleValue, verified: verifiedValue, sort: sortValue, limit: "25" });
+    if (pageCursor) params.set("cursor", pageCursor);
+    const r = await requestJson(`/api/admin/users?${params}`);
     if (!r.response.ok) throw new Error(r.data.error);
     setUsers(r.data.users);
+    setNextCursor(r.data.nextCursor || null);
+    setCursor(pageCursor);
     setLoaded(true);
   }
   useEffect(() => {
@@ -206,7 +224,8 @@ export default function AdminUsers() {
           onSubmit={(e) => {
             e.preventDefault();
             setBusy(true);
-            load()
+            setBackCursors([]);
+            load(q, filter, null)
               .catch((e) => setError(e.message))
               .finally(() => setBusy(false));
           }}
@@ -227,6 +246,26 @@ export default function AdminUsers() {
               <option key={x}>{x}</option>
             ))}
           </select>
+          <select aria-label="Workspace filter" value={workspace} onChange={(e) => setWorkspace(e.target.value)}>
+            <option value="all">All workspaces</option>
+            <option value="student">Student</option>
+            <option value="writer">Writer</option>
+          </select>
+          <select aria-label="Administrator role filter" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+            <option value="all">All roles</option>
+            {["admin", "editor", "support", "billing", "security", "none"].map((value) => <option key={value} value={value}>{value === "none" ? "No elevated role" : value}</option>)}
+          </select>
+          <select aria-label="Email verification filter" value={verifiedFilter} onChange={(e) => setVerifiedFilter(e.target.value)}>
+            <option value="all">All verification states</option>
+            <option value="verified">Verified</option>
+            <option value="unverified">Unverified</option>
+          </select>
+          <select aria-label="Sort accounts" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="created_desc">Recently created</option>
+            <option value="last_active_desc">Recently active</option>
+            <option value="id_asc">Account ID A–Z</option>
+            <option value="id_desc">Account ID Z–A</option>
+          </select>
           <button className="btn dark" disabled={busy}>
             Search accounts
           </button>
@@ -236,11 +275,12 @@ export default function AdminUsers() {
         ) : users.length === 0 ? (
           <p>No matching accounts.</p>
         ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
+          <div className="admin-table-wrap admin-user-table-wrap">
+            <table className="admin-table admin-user-table">
               <thead>
                 <tr>
                   <th>Account</th>
+                  <th>Recent activity</th>
                   <th>Workspace</th>
                   <th>Status</th>
                   <th>Role</th>
@@ -250,7 +290,7 @@ export default function AdminUsers() {
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
-                    <td>
+                    <td data-label="Account">
                       <b>{u.name}</b>
                       <br />
                       {u.email}
@@ -258,11 +298,15 @@ export default function AdminUsers() {
                       <small>
                         {u.verified ? "Verified" : "Awaiting verification"}
                       </small>
+                      <br />
+                      <small className="admin-user-id">ID · {u.id}</small>
+                      <button className="admin-copy-id" type="button" onClick={() => navigator.clipboard.writeText(u.id).then(() => setCopiedId(u.id)).catch(() => setError("Could not copy this account ID."))}>{copiedId === u.id ? "Copied" : "Copy ID"}</button>
                     </td>
-                    <td>{u.workspace}</td>
-                    <td>{u.control.status}</td>
-                    <td>{u.control.role || "Configured permissions"}</td>
-                    <td>
+                    <td data-label="Recent activity">{u.lastActiveAt ? new Date(u.lastActiveAt).toLocaleString() : "No session recorded"}</td>
+                    <td data-label="Workspace">{u.workspace}</td>
+                    <td data-label="Status">{u.control.status}</td>
+                    <td data-label="Role">{u.control.role || "Configured permissions"}</td>
+                    <td data-label="Details">
                       <button
                         className="btn light"
                         disabled={busy}
@@ -275,9 +319,24 @@ export default function AdminUsers() {
                 ))}
               </tbody>
             </table>
-            <p className="small">
-              Up to 100 matching accounts; narrow the search for older records.
-            </p>
+            <div className="admin-pagination" aria-label="Account pages">
+              <span>Showing {users.length} account{users.length === 1 ? "" : "s"} · stable cursor pages</span>
+              <div>
+                <button className="btn light" type="button" disabled={busy || backCursors.length === 0} onClick={() => {
+                  const nextBack = [...backCursors];
+                  const previous = nextBack.pop() ?? null;
+                  setBackCursors(nextBack);
+                  setBusy(true);
+                  load(q, filter, previous).catch((e) => setError(e.message)).finally(() => setBusy(false));
+                }}>Previous</button>
+                <button className="btn light" type="button" disabled={busy || !nextCursor} onClick={() => {
+                  if (!nextCursor) return;
+                  setBackCursors((items) => [...items, cursor]);
+                  setBusy(true);
+                  load(q, filter, nextCursor).catch((e) => setError(e.message)).finally(() => setBusy(false));
+                }}>Next</button>
+              </div>
+            </div>
           </div>
         )}
       </section>
@@ -325,6 +384,14 @@ export default function AdminUsers() {
                 <dt>Control version</dt>
                 <dd>{detail.user.control.version}</dd>
               </div>
+              <div>
+                <dt>Last activity</dt>
+                <dd>{detail.user.lastActiveAt ? new Date(detail.user.lastActiveAt).toLocaleString() : "No session recorded"}</dd>
+              </div>
+              <div>
+                <dt>Alternate contact</dt>
+                <dd>{detail.user.alternateContactEmail ? `${detail.user.alternateContactEmail} · verified` : "Not provided"}</dd>
+              </div>
             </dl>
             <p className="small admin-account-id">
               User ID · <code>{detail.user.id}</code>
@@ -352,7 +419,7 @@ export default function AdminUsers() {
             <label>
               Administrator role
               <select value={role} onChange={(e) => setRole(e.target.value)}>
-                {["none", "admin", "editor", "support", "billing"].map((x) => (
+                {["none", "admin", "editor", "support", "billing", "security"].map((x) => (
                   <option key={x}>{x}</option>
                 ))}
               </select>
@@ -386,10 +453,10 @@ export default function AdminUsers() {
           <section className="admin-panel">
             <h2>Account activity</h2>
             <p>
-              {detail.activity.credits} credits ·{" "}
-              {detail.activity.orders.length} recent orders ·{" "}
-              {detail.activity.stories.length} stories ·{" "}
-              {detail.activity.tickets.length} support tickets
+                {detail.activity.credits} credits ·{" "}
+                {detail.activity.orders.length} recent orders ·{" "}
+                {detail.activity.storyCount} stories ({detail.activity.publishedStoryCount} published) ·{" "}
+                {detail.activity.privateStudyDocumentCount} private study documents · {detail.activity.tickets.length} support tickets
             </p>
             <div className="admin-credit-grant">
               <div className="admin-credit-heading">
@@ -540,6 +607,13 @@ export default function AdminUsers() {
                 {t.status}
               </p>
             ))}
+            <h3>Signed-in session summary</h3>
+            <p className="small">Device class and session timing only. Session tokens and private study content are not shown in this view.</p>
+            {(detail.activity.sessions || []).length ? (detail.activity.sessions as any[]).map((session, index) => (
+              <p key={`${session.createdAt}-${index}`}>
+                {session.device} · {session.method === "oauth" ? "Google sign-in" : "Email sign-in"} · created {session.createdAt ? new Date(session.createdAt).toLocaleString() : "unknown"} · last active {session.lastActiveAt ? new Date(session.lastActiveAt).toLocaleString() : "unknown"} · expires {session.expiresAt ? new Date(session.expiresAt).toLocaleString() : "unknown"}
+              </p>
+            )) : <p>No active sessions.</p>}
             <h3>Administrator audit trail</h3>
             {(detail.activity.adminEvents || []).length ? (
               <ol className="admin-account-audit">

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { clientIp } from "@/lib/ratelimit";
 import { collection, useMongo } from "@/lib/storage/mongo";
 import { db } from "@/lib/db";
+import { captureIncidentEvidence } from "@/lib/security/evidence";
 type Incident = {
   id: string;
   kind: string;
@@ -34,6 +35,7 @@ export async function recordTrap(
   const id = identity(req),
     now = Date.now();
   if (!id) return;
+  let flagged = false;
   if (useMongo()) {
     const c = await collection("security_incidents");
     const saved = await c.findOneAndUpdate(
@@ -49,11 +51,13 @@ export async function recordTrap(
       },
       { upsert: true, returnDocument: "after" },
     );
-    if (Number(saved?.count) >= 12)
+    if (Number(saved?.count) >= 12) {
+      flagged = Number(saved?.count) === 12;
       await c.updateOne(
         { _id: id },
         { $set: { blockedUntil: now + 15 * 60000 } },
       );
+    }
   } else {
     setup();
     db().prepare("DELETE FROM security_incidents WHERE expires<?").run(now);
@@ -71,6 +75,7 @@ export async function recordTrap(
           expiresAt: now + 7 * 86400000,
         };
     old.count++;
+    flagged = old.count === 12;
     old.kind = kind;
     old.updatedAt = now;
     old.expiresAt = now + 7 * 86400000;
@@ -81,6 +86,7 @@ export async function recordTrap(
       )
       .run(id, JSON.stringify(old), old.expiresAt);
   }
+  if (flagged) await captureIncidentEvidence(req, id).catch(() => false);
 }
 export async function abuseGuard(req: Request) {
   const path = new URL(req.url).pathname;
@@ -131,7 +137,7 @@ export async function recentIncidents() {
         .limit(100)
         .toArray()
     ).map((r) => ({
-      id: String(r._id).slice(0, 12),
+      id: String(r._id),
       kind: r.kind,
       count: r.count,
       blockedUntil: r.blockedUntil,
@@ -145,6 +151,6 @@ export async function recentIncidents() {
     .all(Date.now())
     .map((r) => {
       const s = JSON.parse(String(r.payload));
-      return { ...s, id: s.id.slice(0, 12) };
+      return s;
     });
 }

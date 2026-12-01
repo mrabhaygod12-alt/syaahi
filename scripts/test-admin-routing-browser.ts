@@ -330,16 +330,42 @@ async function main() {
       path: "output/admin/support-desktop.png",
       fullPage: true,
     });
-    for (const width of [390, 768, 1440]) {
+    for (const width of [320, 360, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       for (const path of [
         "/admin",
         "/admin/users",
+        "/admin/publications",
+        "/admin/payments",
         "/admin/support",
+        "/admin/growth",
+        "/admin/reviews",
         "/admin/security",
+        "/admin/campus",
       ]) {
         await page.goto(origin + path);
-        await page.locator(".admin-content").waitFor();
+        try {
+          await page.locator(".admin-workbench h1").first().waitFor({ timeout: 15000 });
+        } catch (error) {
+          console.error(
+            `Admin route did not render at ${width}px: ${path}; URL=${page.url()}; body=${(await page.locator("body").innerText().catch(() => "<unavailable>")).slice(0, 800)}`,
+          );
+          throw error;
+        }
+        if (width <= 1100) {
+          const menu = page.locator('button[aria-controls="admin-navigation"]');
+          await menu.click();
+          await page.waitForFunction(() => {
+            const navigation = document.getElementById("admin-navigation");
+            return navigation?.contains(document.activeElement) === true;
+          });
+          assert.equal(await menu.getAttribute("aria-expanded"), "true");
+          await page.keyboard.press("Escape");
+          await page.waitForFunction(() => {
+            const menuButton = document.querySelector<HTMLButtonElement>('[aria-controls="admin-navigation"]');
+            return menuButton?.getAttribute("aria-expanded") === "false" && document.activeElement === menuButton;
+          });
+        }
         assert.equal(
           await page.evaluate(
             () => document.documentElement.scrollWidth > innerWidth + 1,

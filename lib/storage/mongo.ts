@@ -50,6 +50,11 @@ async function indexes(d: Db) {
       .collection("admin_audit")
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     d.collection("sessions").createIndex({ user: 1, expiresAt: -1 }),
+    d.collection("alternate_emails").createIndex({ emailLower: 1 }, { unique: true, sparse: true }),
+    d.collection("alternate_email_tokens").createIndex({ user: 1 }, { unique: true }),
+    d.collection("alternate_email_tokens").createIndex({ tokenHash: 1 }, { unique: true }),
+    d.collection("alternate_email_tokens").createIndex({ emailLower: 1 }, { unique: true, sparse: true }),
+    d.collection("alternate_email_tokens").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     d
       .collection("password_resets")
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
@@ -59,6 +64,11 @@ async function indexes(d: Db) {
     d
       .collection("security_incidents")
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    d
+      .collection("security_evidence")
+      .createIndex({ expiresAt: 1 }),
+    d.collection("security_cases").createIndex({ createdAt: -1 }),
+    d.collection("security_cases").createIndex({ targetId: 1, createdAt: -1 }),
     d
       .collection("workspace_records")
       .createIndex({ kind: 1, owner: 1, updatedAt: -1 }),

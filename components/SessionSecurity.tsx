@@ -75,7 +75,9 @@ export default function SessionSecurity() {
                   </strong>
                   <p className="small">{s.device}</p>
                   <span className="small">
-                    {s.method === "oauth" ? "Google" : "Email"} · expires{" "}
+                    {s.method === "oauth" ? "Google" : "Email"} · signed in{" "}
+                    {s.createdAt ? new Date(s.createdAt).toLocaleString() : "unknown"} · last active{" "}
+                    {s.lastActiveAt ? new Date(s.lastActiveAt).toLocaleString() : "unknown"} · expires{" "}
                     {new Date(s.expiresAt).toLocaleDateString()}
                   </span>
                 </div>

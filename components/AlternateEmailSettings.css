@@ -1,0 +1,9 @@
+.alternate-email-settings { display:grid; gap:10px; padding:20px; border:1px solid #dce4ef; border-radius:12px; background:#fff; }
+.alternate-email-settings h2,.alternate-email-settings p { margin:0; }
+.alternate-email-settings > p:not(.eyebrow) { color:#5c6c82; line-height:1.55; }
+.alternate-email-settings form { display:grid; gap:8px; max-width:420px; }
+.alternate-email-settings input { width:100%; min-width:0; min-height:44px; padding:10px 12px; border:1px solid #cbd6e6; border-radius:7px; font:inherit; }
+.alternate-email-current { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+.alternate-email-current p { overflow-wrap:anywhere; }
+.alternate-email-message { color:#0f654f !important; }
+.alternate-email-error { color:#a42d45 !important; }

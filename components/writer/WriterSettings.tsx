@@ -5,6 +5,7 @@ import { ProfileEditor } from "./WriterProfileView";
 import { requestJson, ServiceRequestError } from "@/lib/http-client";
 import { useAccount } from "../WorkspaceProvider";
 import SessionSecurity from "../SessionSecurity";
+import AlternateEmailSettings from "../AlternateEmailSettings";
 import ReadingPreferences from "./ReadingPreferences";
 import "./preferences.css";
 function SettingsContent() {
@@ -137,6 +138,7 @@ function SettingsContent() {
         <a href="/writer/support">Contact support ↗</a>
       </div>
       <ReadingPreferences />
+      <AlternateEmailSettings />
       <SessionSecurity />
       {edit && (
         <ProfileEditor key={profile.owner} onClose={() => setEdit(false)} />

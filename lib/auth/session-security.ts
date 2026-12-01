@@ -4,7 +4,14 @@ import { collection, useMongo } from "@/lib/storage/mongo";
 import { readState } from "@/lib/study/state";
 import type { Account } from "./server";
 import { adminEligibility } from "./admin";
-export type AdminRole = "admin" | "editor" | "support" | "billing" | "none";
+import { audit } from "@/lib/admin/audit";
+export type AdminRole =
+  | "admin"
+  | "editor"
+  | "support"
+  | "billing"
+  | "security"
+  | "none";
 export interface AccountControl {
   status: "active" | "suspended" | "deleted";
   role: AdminRole | null;
@@ -34,10 +41,19 @@ interface Device {
   id: string;
   owner: string;
   createdAt: string;
+  lastActiveAt?: string;
   agent: string;
   method: "password" | "oauth";
   mfaUntil?: number;
   mfaVersion?: string;
+}
+function classifyAgent(value: string) {
+  if (/^(Desktop|Mobile|Tablet) · /.test(value)) return value;
+  const ua = value.toLowerCase();
+  const browser = /edg\//.test(ua) ? "Edge" : /firefox\//.test(ua) ? "Firefox" : /chrome\//.test(ua) ? "Chrome" : /safari\//.test(ua) ? "Safari" : "Other browser";
+  const platform = /android/.test(ua) ? "Android" : /iphone|ipad|ipod/.test(ua) ? "iOS" : /windows/.test(ua) ? "Windows" : /macintosh|mac os/.test(ua) ? "macOS" : /linux/.test(ua) ? "Linux" : "Unknown platform";
+  const device = /ipad|tablet/.test(ua) ? "Tablet" : /mobile|iphone|android/.test(ua) ? "Mobile" : "Desktop";
+  return `${device} · ${browser} on ${platform}`;
 }
 export async function rememberSession(
   id: string,
@@ -50,9 +66,8 @@ export async function rememberSession(
     owner,
     method,
     createdAt: new Date().toISOString(),
-    agent: (req.headers.get("user-agent") || "Unknown device")
-      .replace(/[<>\r\n]/g, "")
-      .slice(0, 180),
+    lastActiveAt: new Date().toISOString(),
+    agent: classifyAgent(req.headers.get("user-agent") || ""),
   };
   if (useMongo())
     await (
@@ -64,6 +79,49 @@ export async function rememberSession(
       .prepare("INSERT INTO session_devices VALUES (?,?)")
       .run(id, JSON.stringify(device));
   }
+}
+
+/** Throttle activity writes to one per session every five minutes. */
+export async function touchSession(id: string, owner: string, now = Date.now()) {
+  const cutoff = new Date(now - 5 * 60000).toISOString();
+  const stamp = new Date(now).toISOString();
+  if (useMongo()) {
+    await (
+      await collection("sessions")
+    ).updateOne(
+      {
+        _id: id,
+        user: owner,
+        expiresAt: { $gt: new Date(now) },
+        $or: [
+          { "device.lastActiveAt": { $lt: cutoff } },
+          { "device.lastActiveAt": { $exists: false } },
+        ],
+      },
+      { $set: { "device.lastActiveAt": stamp } },
+    );
+    return;
+  }
+  setup();
+  const row = db()
+    .prepare(
+      "SELECT payload FROM session_devices WHERE id=? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>?)",
+    )
+    .get(id, id, owner, now);
+  if (!row) return;
+  let device: Device;
+  try {
+    device = JSON.parse(String(row.payload));
+  } catch {
+    return;
+  }
+  if (device.lastActiveAt && device.lastActiveAt >= cutoff) return;
+  device.lastActiveAt = stamp;
+  db()
+    .prepare(`UPDATE session_devices SET payload=? WHERE id=?
+      AND EXISTS (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>?)
+      AND (json_extract(payload,'$.lastActiveAt') IS NULL OR json_extract(payload,'$.lastActiveAt') < ?)`)
+    .run(JSON.stringify(device), id, id, owner, now, cutoff);
 }
 export async function deviceSession(
   id: string,
@@ -148,6 +206,7 @@ export async function secureAccount(
   }
   const id = createHash("sha256").update(token).digest("hex");
   Object.defineProperty(user, "sessionId", { value: id });
+  await touchSession(id, user.id);
   if (Object.values(adminEligibility(user)).some(Boolean)) {
     const mfa = await readState<{ enabledAt?: string }>(
       user.id,
@@ -198,8 +257,9 @@ export async function activeSessions(owner: string, current: string | null) {
     id: r.id,
     current: r.id === current,
     createdAt: r.device?.createdAt || null,
+    lastActiveAt: r.device?.lastActiveAt || r.device?.createdAt || null,
     expiresAt: r.expires,
-    device: r.device?.agent || "Existing device",
+    device: r.device?.agent ? classifyAgent(r.device.agent) : "Existing device",
     method: r.device?.method || "password",
     administratorVerifiedUntil: r.device?.mfaUntil || null,
   }));
@@ -210,17 +270,25 @@ export async function revokeSessions(
   keep?: string | null,
 ) {
   if (id && !/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid session.");
+  let count: number;
   if (useMongo()) {
     const where = {
       user: owner,
       ...(id ? { _id: id } : keep ? { _id: { $ne: keep } } : {}),
     };
-    return (await (await collection("sessions")).deleteMany(where))
-      .deletedCount;
+    count = (await (await collection("sessions")).deleteMany(where)).deletedCount;
+  } else {
+    count = Number(db()
+      .prepare(
+        `DELETE FROM sessions WHERE user_id=?${id ? " AND token_hash=?" : keep ? " AND token_hash<>?" : ""}`,
+      )
+      .run(owner, ...(id ? [id] : keep ? [keep] : [])).changes);
   }
-  return db()
-    .prepare(
-      `DELETE FROM sessions WHERE user_id=?${id ? " AND token_hash=?" : keep ? " AND token_hash<>?" : ""}`,
-    )
-    .run(owner, ...(id ? [id] : keep ? [keep] : [])).changes;
+  await audit(
+    owner,
+    owner,
+    id ? "session.revoke" : keep ? "session.revoke_others" : "session.revoke_all",
+    `${count} session(s) revoked by the account owner.`,
+  );
+  return count;
 }
