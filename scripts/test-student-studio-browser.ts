@@ -115,7 +115,7 @@ async function main() {
       .getByRole("heading", { name: "Your next step, Browser." })
       .waitFor();
     await page
-      .getByRole("button", { name: /^Practice/, exact: false })
+      .getByRole("button", { name: /Start recall/ })
       .first()
       .click();
     await page.getByRole("heading", { name: "Cell?" }).waitFor();
