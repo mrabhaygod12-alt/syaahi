@@ -323,6 +323,71 @@ export default function GrowthLanding({
           </a>
         </div>
       </section>
+      <section className="growth-wrap growth-two growth-product-section">
+        <div data-reveal>
+          <p className="growth-eyebrow">
+            {t(
+              "AI INK 3.0 · AUTHORSHIP, ORIGINALITY & BENCHMARKS",
+              "AI INK 3.0 · प्रामाणिकता, समानता और बेंचमार्क",
+            )}
+          </p>
+          <h2>
+            {t(
+              "Inspect originality, citations, and AI signals in the open.",
+              "मौलिकता, संदर्भ और AI संकेतों की पारदर्शी जाँच।",
+            )}
+          </h2>
+          <p>
+            {t(
+              "Multi-signal AI authorship analysis calibrated for academic, ESL and Hinglish writing—paired with source matching, Crossref DOI checks, batch document queues, QR-verified forensic PDFs and public benchmarks.",
+              "अकादमिक, ESL और हिंग्लिश लेखन के लिए कैलिब्रेटेड AI प्रामाणिकता जाँच—स्रोत मिलान, Crossref DOI सत्यापन, बैच स्कैन, QR-सत्यापित PDF और सार्वजनिक बेंचमार्क के साथ।",
+            )}
+          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 18 }}>
+            <a className="growth-text-link" href="/ai-ink">
+              {t("Explore AI Ink 3.0 ↗", "AI Ink 3.0 देखें ↗")}
+            </a>
+            <a className="growth-text-link" href="/ink/benchmarks">
+              {t(
+                "View calibration & benchmarks ↗",
+                "बेंचमार्क और सटीकता देखें ↗",
+              )}
+            </a>
+          </div>
+        </div>
+        <div className="growth-resource-cards" data-reveal>
+          <a href="/ai-ink">
+            <span>↗</span>
+            <h3>
+              {t(
+                "Forensic Scan Studio & Batch Queue",
+                "फ़ोरेंसिक स्कैन स्टूडियो और बैच कतार",
+              )}
+            </h3>
+            <p>
+              {t(
+                "Inspect sentence-level AI heatmaps, paraphrase overlap, hidden character evasion and QR-signed PDF dossiers.",
+                "वाक्य-स्तरीय AI हीटमैप, पैराफ़्रेज़ मिलान, छिपे हुए अक्षर और QR-सत्यापित PDF रिपोर्ट देखें।",
+              )}
+            </p>
+          </a>
+          <a href="/ink/benchmarks">
+            <span>↗</span>
+            <h3>
+              {t(
+                "Verified Benchmarks & Fairness Ledger",
+                "सत्यापित बेंचमार्क और निष्पक्षता लेज़र",
+              )}
+            </h3>
+            <p>
+              {t(
+                "Public reliability diagrams, ESL/Hinglish false-positive tracking and RAID/HC3/MGT-Bench evaluation guides.",
+                "सार्वजनिक कैलिब्रेशन आरेख, ESL/हिंग्लिश फ़ॉल्स-पॉज़िटिव निगरानी और RAID/HC3 मूल्यांकन गाइड।",
+              )}
+            </p>
+          </a>
+        </div>
+      </section>
       <ReviewWidget />
       <section className="growth-writer" id="writer-space">
         <div className="growth-wrap growth-two">

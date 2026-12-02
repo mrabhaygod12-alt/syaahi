@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useAccount } from "./WorkspaceProvider";
+import WorkspaceSwitch from "./WorkspaceSwitch";
 import { signOut } from "@/lib/auth/session";
 import { requestJson } from "@/lib/http-client";
 export default function UserChip({ writer = false }: { writer?: boolean }) {
@@ -94,6 +95,15 @@ export default function UserChip({ writer = false }: { writer?: boolean }) {
           <a href={mode === "writer" ? "/writer/support" : "/support"}>
             Help & support
           </a>
+          <div
+            style={{
+              paddingTop: 8,
+              marginTop: 4,
+              borderTop: "1px solid #e8eadf",
+            }}
+          >
+            <WorkspaceSwitch current={mode} />
+          </div>
           <button
             disabled={signingOut}
             onClick={async () => {

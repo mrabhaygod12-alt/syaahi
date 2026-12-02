@@ -24,8 +24,9 @@ export default function PricingClient() {
       <p className="eyebrow">Plans for learning and creating</p>
       <h1>A small pack, or a monthly routine.</h1>
       <p>
-        Use credits for notes and presentations. Practise recall and return to
-        your saved lessons with any plan.
+        Use credits for notes, assignments, presentations, and metered AI Ink
+        3.0 checks. Practise recall and return to your saved lessons with any
+        plan.
       </p>
       {balance !== null && (
         <p>
@@ -43,6 +44,8 @@ export default function PricingClient() {
             <li>All core study tools</li>
             <li>Up to 6 slides per presentation</li>
             <li>Saved lessons, quizzes and flashcards</li>
+            <li>Assignment Studio (8 credits per 1–40 page draft)</li>
+            <li>AI Ink 3.0 metered scans (2 credits/scan; 1 credit/batch file)</li>
           </ul>
           <a className="btn light" href="/signup">
             Start free
@@ -62,6 +65,13 @@ export default function PricingClient() {
               No subscription, no autopay. Your saved lessons and recall tools
               stay available.
             </p>
+            <ul>
+              <li>
+                Unlocks AI Ink 3.0 (AI Authorship + Originality + Batch Scans +
+                Forensic PDFs)
+              </li>
+              <li>Assignment Studio & Presentation credits across workspaces</li>
+            </ul>
             <a className="btn dark" href={`/checkout/${id}`}>
               Buy {PACKS[id].credits} credits
             </a>
@@ -82,6 +92,11 @@ export default function PricingClient() {
                 <li>All core study tools</li>
                 <li>Up to {plan.maxSlides} slides per presentation</li>
                 <li>No watermark on exported PPTX</li>
+                <li>
+                  AI Ink 3.0 included (AI Authorship, Originality, Batch Scans
+                  & QR-verified Forensic PDFs)
+                </li>
+                <li>Assignment Studio (8 credits per 1–40 page draft)</li>
               </ul>
               <a className="btn dark" href={`/subscribe/${id}`}>
                 Choose {plan.label}
@@ -130,6 +145,28 @@ export default function PricingClient() {
                 <td>Included for your lessons</td>
                 <td>No additional deck charge</td>
               </tr>
+              <tr>
+                <td>
+                  Assignment Studio (Crossref/OpenAlex research, outline, A4
+                  PDF/DOCX & up to 10 revisions)
+                </td>
+                <td>Included across all plans (1–40 content pages)</td>
+                <td>8 credits flat per assignment</td>
+              </tr>
+              <tr>
+                <td>
+                  AI Ink 3.0 (AI Authorship + Originality + Batch Scans +
+                  Forensic PDFs)
+                </td>
+                <td>
+                  Credit-metered on Free; included on paid packs & Max across
+                  Student & Writer workspaces
+                </td>
+                <td>
+                  2 credits/scan or 1 credit/batch file on Free; 0 extra credits
+                  with a paid pack or Max (rate-limited)
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -162,8 +199,9 @@ export default function PricingClient() {
           <summary>What happens if generation fails?</summary>
           <p>
             Unused note credits are returned under the generation rules. A
-            failed presentation returns its 5-credit charge; retrying reserves
-            it again.
+            failed presentation returns its 5-credit charge, and failed
+            Assignment or metered AI Ink scan/batch items refund their charged
+            credits automatically.
           </p>
         </details>
         <details>

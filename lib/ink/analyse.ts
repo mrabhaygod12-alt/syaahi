@@ -9,7 +9,7 @@ import { discoverSources, searchConfigured, type SearchTrace } from "./search";
 import { auditCitations, type CitationCoverage } from "./citations";
 import { segment } from "./text";
 import { verifyDois, type ScholarlyTrace } from "./scholarly";
-import { reviewPhrasing } from "./phrasing";
+import { findSemanticMatches } from "./semantic-match";
 import {
   discoverResearch,
   externalCoverage,
@@ -18,6 +18,20 @@ import {
   type ResearchTrace,
 } from "./research";
 import { auditIntegrity } from "./integrity";
+import {
+  analysePerplexity,
+  analyseStylometry,
+  buildEnsembleReport,
+  queryNeuralBridge,
+  runLlmForensic,
+} from "./detector";
+import type {
+  AiDetectionReport,
+  DialectProfile,
+  DocumentExtractionMeta,
+  InkIntegrityReport,
+  SemanticMatchSummary,
+} from "./types";
 
 /**
  * The analysis core: pure functions over text, with no storage or auth
@@ -29,7 +43,10 @@ export interface InkAnalysis {
   methodVersion?: string;
   evidence?: SourceEvidence[];
   coverage?: ResearchTrace[];
-  integrity?: ReturnType<typeof auditIntegrity>;
+  integrity?: InkIntegrityReport;
+  ai?: AiDetectionReport;
+  documentMeta?: DocumentExtractionMeta;
+  dialect?: DialectProfile;
   /** Normalised submission text, so spans can be highlighted later. */
   text: string;
   words: number;
@@ -39,7 +56,8 @@ export interface InkAnalysis {
   match: MatchReport;
   citations: CitationCoverage;
   scholarly?: ScholarlyTrace;
-  phrasing?: ReturnType<typeof reviewPhrasing>;
+  phrasing?: SemanticMatchSummary;
+  semanticMatch?: SemanticMatchSummary;
   index?: {
     indexed: number;
     candidates: number;
@@ -52,6 +70,7 @@ export interface InkAnalysis {
     uploads: boolean;
     corpus: boolean;
     citations: boolean;
+    ai?: boolean;
   };
 }
 
@@ -66,6 +85,9 @@ export interface AnalyseInput {
   verifyScholarly?: boolean;
   allowResearch?: boolean;
   indexTrace?: InkAnalysis["index"];
+  dialect?: DialectProfile;
+  useLlmForensic?: boolean;
+  documentMeta?: DocumentExtractionMeta;
 }
 
 export async function analyse(input: AnalyseInput): Promise<InkAnalysis> {
@@ -81,11 +103,32 @@ export async function analyse(input: AnalyseInput): Promise<InkAnalysis> {
 
   const doc = segment(raw);
   const style = analyseStyle(raw);
+  const integrity = auditIntegrity(raw);
   const citations = auditCitations(doc.text);
-  const research = discoverResearch(doc.text, input.allowResearch === true);
-  const scholarly = verifyDois(doc.text, input.verifyScholarly === true);
+  const dialectRequested: DialectProfile = input.dialect || "auto";
+
+  const perplexity = analysePerplexity(raw, doc);
+  const stylometry = analyseStylometry(raw, {
+    dialect: dialectRequested,
+    segment: doc,
+  });
 
   const allowWeb = input.allowWeb === true;
+  const webConfigured = allowWeb && searchConfigured();
+
+  const [researched, scholarly, webDiscovery, neural, llm] = await Promise.all([
+    discoverResearch(doc.text, input.allowResearch === true),
+    verifyDois(doc.text, input.verifyScholarly === true),
+    webConfigured
+      ? discoverSources(searchExcerpts(doc.text, 6))
+      : Promise.resolve(null),
+    queryNeuralBridge(doc.text, doc.sentences, stylometry.dialect.active),
+    runLlmForensic(doc.text, {
+      useLlmForensic: input.useLlmForensic,
+      dialect: stylometry.dialect.active,
+    }),
+  ]);
+
   let webSources: SourceDocument[] = [];
   let search: SearchTrace = {
     provider: "none",
@@ -95,10 +138,9 @@ export async function analyse(input: AnalyseInput): Promise<InkAnalysis> {
     message: "Web matching was turned off for this run.",
   };
 
-  if (allowWeb && searchConfigured()) {
-    const discovery = await discoverSources(searchExcerpts(doc.text, 6));
-    webSources = discovery.sources;
-    search = discovery.trace;
+  if (webDiscovery) {
+    webSources = webDiscovery.sources;
+    search = webDiscovery.trace;
   } else if (allowWeb) {
     // No provider configured: report that honestly rather than implying a search.
     search = {
@@ -112,19 +154,32 @@ export async function analyse(input: AnalyseInput): Promise<InkAnalysis> {
   }
 
   const supplied = input.sources || [];
-  const researched = await research;
   const eligible = [...supplied, ...webSources, ...researched.sources]
     .filter((s) => s.text?.trim().length >= 200)
     .filter((s, i, a) => a.findIndex((x) => x.id === s.id) === i)
     .slice(0, 34);
+
   const match = matchSources(doc.text, eligible);
-  const phrasing = reviewPhrasing(doc.text, eligible, match);
+  const semanticMatch = findSemanticMatches(doc.text, eligible, match);
+  const ai = buildEnsembleReport({
+    doc,
+    perplexity,
+    stylometry,
+    integrity,
+    neural,
+    llm,
+    dialectRequested,
+    match,
+    semanticMatch,
+  });
+
   const evidence = eligible.map((s) =>
     sourceEvidence(
       s,
       match.sources.find((m) => m.source.id === s.id)?.matchedWords || 0,
     ),
   );
+
   const comparedWeb = eligible.filter(
     (s) =>
       s.kind === "web" &&
@@ -137,25 +192,49 @@ export async function analyse(input: AnalyseInput): Promise<InkAnalysis> {
       results: comparedWeb,
     };
   }
+
   // Retain only the evidence excerpts, not entire third-party pages in every report.
   match.sources = match.sources.map((row) => ({
     ...row,
     source: { ...row.source, text: "" },
   }));
 
+  const activeSignals = ai.signals.filter((s) => s.available);
+  const aiCoverageMessage = `Active (${ai.detectorTier}): ${activeSignals.map((s) => s.name).join(", ")}. ${
+    ai.mlServiceAvailable
+      ? "External neural detectors contributed to this ensemble."
+      : "External neural detectors (Binoculars, Fast-DetectGPT, DeBERTa-v3) are not configured; results reflect calibrated local statistical, stylometric, and integrity signals."
+  }`;
+
+  const coverage: ResearchTrace[] = [
+    {
+      ...researched.trace,
+      compared: eligible.filter((s) =>
+        ["OpenAlex", "Crossref abstracts"].includes(s.provider || ""),
+      ).length,
+    },
+    ...externalCoverage().map((entry) =>
+      entry.provider === "AI text detection"
+        ? {
+            provider: "AI text detection",
+            status: "compared" as const,
+            discovered: activeSignals.length,
+            compared: ai.signals.length,
+            message: aiCoverageMessage,
+          }
+        : entry,
+    ),
+  ];
+
   return {
-    methodVersion: "ink-evidence-2",
+    methodVersion: "ink-evidence-3",
     evidence,
-    integrity: auditIntegrity(raw),
-    coverage: [
-      {
-        ...researched.trace,
-        compared: eligible.filter((s) =>
-          ["OpenAlex", "Crossref abstracts"].includes(s.provider || ""),
-        ).length,
-      },
-      ...externalCoverage(),
-    ],
+    integrity,
+    ai,
+    documentMeta: input.documentMeta,
+    dialect:
+      dialectRequested !== "auto" ? dialectRequested : ai.dialectDetected,
+    coverage,
     text: doc.text,
     words: doc.words,
     characters: doc.characters,
@@ -163,8 +242,9 @@ export async function analyse(input: AnalyseInput): Promise<InkAnalysis> {
     style,
     match,
     citations,
-    phrasing,
-    scholarly: await scholarly,
+    phrasing: semanticMatch,
+    semanticMatch,
+    scholarly,
     index: input.indexTrace,
     search,
     checks: {
@@ -172,6 +252,7 @@ export async function analyse(input: AnalyseInput): Promise<InkAnalysis> {
       uploads: supplied.some((s) => s.kind === "upload"),
       corpus: supplied.some((s) => s.kind === "corpus"),
       citations: true,
+      ai: true,
     },
   };
 }

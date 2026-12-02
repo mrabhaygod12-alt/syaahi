@@ -24,6 +24,7 @@ import {
   Plus,
   Paperclip,
   Search,
+  ShieldCheck,
   Sparkles,
   WandSparkles,
   X,
@@ -56,6 +57,31 @@ type FormState = {
 };
 
 type SetupScreen = "prompt" | "details" | "research";
+
+type AssignmentInkSummary = {
+  id: string;
+  aiScore: number | null;
+  aiBand: string;
+  similarity: number;
+  matchedWords: number;
+  citationIssues: number;
+  uncitedClaims: number;
+  integrityFlags: number;
+  creditsCharged?: number;
+};
+
+function formatInkBand(band: string) {
+  switch (band) {
+    case "human-likely":
+      return "Human-likely";
+    case "uncertain":
+      return "Uncertain";
+    case "ai-likely":
+      return "AI-likely";
+    default:
+      return "Insufficient";
+  }
+}
 
 const promptExamples = [
   "Compare digital evidence acquisition methods and explain when each is appropriate.",
@@ -334,6 +360,10 @@ export default function AssignmentStudio() {
   const [outline, setOutline] = useState<string[]>([]);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [previewFullscreen, setPreviewFullscreen] = useState(false);
+  const [inkBusy, setInkBusy] = useState(false);
+  const [inkError, setInkError] = useState("");
+  const [inkNeedsUpgrade, setInkNeedsUpgrade] = useState(false);
+  const [inkResult, setInkResult] = useState<AssignmentInkSummary | null>(null);
 
   const load = useCallback(
     async (selectedId?: string) => {
@@ -412,6 +442,30 @@ export default function AssignmentStudio() {
   const update = (key: keyof FormState, value: string | number) =>
     setForm((old) => ({ ...old, [key]: value }) as FormState);
   const wordEstimate = useMemo(() => form.pageCount * 190, [form.pageCount]);
+  const draftText = useMemo(() => {
+    if (!assignment?.sections?.length) return "";
+    return assignment.sections
+      .map((section) => (section.markdown || "").trim())
+      .filter(Boolean)
+      .join("\n\n")
+      .trim();
+  }, [assignment?.sections]);
+  const referenceText = useMemo(() => {
+    if (!assignment?.sources?.length) return "";
+    return assignment.sources
+      .map((source, index) =>
+        [
+          `[R${index + 1}] ${source.title}`,
+          `${source.authors?.join(", ") || "Author unavailable"}${source.year ? ` (${source.year})` : ""}${source.venue ? ` · ${source.venue}` : ""}`,
+          source.doi ? `DOI: ${source.doi}` : "",
+          source.abstract ? `Abstract: ${source.abstract}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      )
+      .join("\n\n")
+      .slice(0, 60000);
+  }, [assignment?.sources]);
 
   function continueFromPrompt() {
     const cleanedPrompt = prompt.trim();
@@ -677,6 +731,9 @@ export default function AssignmentStudio() {
       );
       setAssignment(data.assignment);
       setRevision("");
+      setInkResult(null);
+      setInkError("");
+      setInkNeedsUpgrade(false);
       setNotice(
         "The selected page has been revised. Check its sources and course requirements.",
       );
@@ -739,6 +796,9 @@ export default function AssignmentStudio() {
       setAssignment(data.assignment);
       setOutline(data.assignment.outline || []);
       setRevisionSection(0);
+      setInkResult(null);
+      setInkError("");
+      setInkNeedsUpgrade(false);
       window.history.replaceState(
         {},
         "",
@@ -768,7 +828,97 @@ export default function AssignmentStudio() {
     setAssistantOpen(false);
     setPreviewIndex(0);
     setPreviewFullscreen(false);
+    setInkResult(null);
+    setInkError("");
+    setInkNeedsUpgrade(false);
     window.history.replaceState({}, "", "/assignment");
+  }
+
+  async function checkWithAiInk() {
+    if (!assignment || draftText.length < 200 || inkBusy) return;
+    setInkBusy(true);
+    setInkError("");
+    setInkNeedsUpgrade(false);
+    try {
+      const response = await fetch("/api/ink", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "analyse",
+          text: draftText.slice(0, 120000),
+          title: assignment.title,
+          referenceText,
+          allowResearch: false,
+          verifyScholarly: false,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        window.location.assign(
+          `/login?next=${encodeURIComponent(`/assignment?id=${assignment.id}`)}`,
+        );
+        return;
+      }
+      if (response.status === 402) {
+        setInkNeedsUpgrade(true);
+        setInkError(
+          data.error ||
+            "AI Ink requires an active plan, a purchased pack, or at least 2 credits.",
+        );
+        return;
+      }
+      if (!response.ok || !data?.report?.id) {
+        throw new Error(data.error || "AI Ink check could not be completed.");
+      }
+      const report = data.report;
+      const summary = data.summary;
+      const aiScore =
+        typeof report?.ai?.overallScore === "number"
+          ? Math.round(report.ai.overallScore)
+          : typeof summary?.aiScore === "number"
+            ? Math.round(summary.aiScore)
+            : null;
+      const aiBand = String(report?.ai?.band || summary?.aiBand || "insufficient");
+      const similarity =
+        typeof summary?.matched === "number"
+          ? summary.matched
+          : Math.round((report?.match?.coverage ?? 0) * 100);
+      const matchedWords = Number(report?.match?.matchedWords ?? 0);
+      const citationIssues = Array.isArray(report?.citations?.issues)
+        ? report.citations.issues.length
+        : 0;
+      const uncitedClaims = Array.isArray(report?.citations?.uncited)
+        ? report.citations.uncited.length
+        : 0;
+      const integrityFlags = Array.isArray(report?.integrity?.flags)
+        ? report.integrity.flags.length
+        : Number(summary?.integrityFlags ?? 0);
+      setInkResult({
+        id: String(report.id),
+        aiScore,
+        aiBand,
+        similarity,
+        matchedWords,
+        citationIssues,
+        uncitedClaims,
+        integrityFlags,
+        creditsCharged:
+          typeof data.creditsCharged === "number"
+            ? data.creditsCharged
+            : undefined,
+      });
+      if (typeof data.creditsRemaining === "number") {
+        setBalance(data.creditsRemaining);
+      }
+    } catch (e) {
+      setInkError(
+        e instanceof Error ? e.message : "AI Ink check could not be completed.",
+      );
+    } finally {
+      setInkBusy(false);
+    }
   }
 
   const viewMode = assignment
@@ -1161,6 +1311,21 @@ export default function AssignmentStudio() {
                         >
                           Next <ArrowRight size={15} />
                         </button>
+                        {draftText.length >= 200 && (
+                          <button
+                            type="button"
+                            className="assignment-secondary assignment-ink-button"
+                            disabled={inkBusy}
+                            onClick={() => void checkWithAiInk()}
+                          >
+                            {inkBusy ? (
+                              <LoaderCircle className="is-spinning" size={15} />
+                            ) : (
+                              <ShieldCheck size={15} />
+                            )}{" "}
+                            {inkBusy ? "Checking…" : "Check with AI Ink"}
+                          </button>
+                        )}
                         <button
                           className="assignment-secondary"
                           disabled={!!downloadBusy}
@@ -1187,6 +1352,105 @@ export default function AssignmentStudio() {
                         </button>
                       </div>
                     </div>
+                    {(inkResult || inkError) && (
+                      <div
+                        className={`assignment-ink-card${inkError ? " is-error" : ""}`}
+                        role={inkError ? "alert" : "status"}
+                      >
+                        {inkError ? (
+                          <div className="assignment-ink-error-row">
+                            <div>
+                              <p className="assignment-kicker">AI INK CHECK</p>
+                              <p>{inkError}</p>
+                            </div>
+                            <div className="assignment-ink-actions">
+                              {inkNeedsUpgrade && (
+                                <a className="assignment-primary" href="/pricing">
+                                  Plans & credits <ArrowRight size={14} />
+                                </a>
+                              )}
+                              <a className="assignment-secondary" href="/ink">
+                                Open AI Ink
+                              </a>
+                            </div>
+                          </div>
+                        ) : (
+                          inkResult && (
+                            <>
+                              <div className="assignment-ink-head">
+                                <div>
+                                  <p className="assignment-kicker">
+                                    AI INK 3.0 DRAFT CHECK
+                                  </p>
+                                  <div className="assignment-ink-title-row">
+                                    <span
+                                      className="assignment-ink-band"
+                                      data-band={inkResult.aiBand}
+                                    >
+                                      {formatInkBand(inkResult.aiBand)}
+                                    </span>
+                                    <small>
+                                      Compared against your{" "}
+                                      {assignment.sources.length} assignment{" "}
+                                      {assignment.sources.length === 1
+                                        ? "source"
+                                        : "sources"}
+                                      {inkResult.creditsCharged
+                                        ? ` · ${inkResult.creditsCharged} credits used`
+                                        : ""}
+                                    </small>
+                                  </div>
+                                </div>
+                                <a
+                                  className="assignment-ink-report-link"
+                                  href={`/ink/report/${encodeURIComponent(inkResult.id)}`}
+                                >
+                                  Open full report <ArrowRight size={14} />
+                                </a>
+                              </div>
+                              <div className="assignment-ink-metrics">
+                                <div>
+                                  <span>AI Authorship</span>
+                                  <strong>
+                                    {inkResult.aiScore !== null
+                                      ? `${inkResult.aiScore}%`
+                                      : "N/A"}
+                                  </strong>
+                                  <small>{formatInkBand(inkResult.aiBand)}</small>
+                                </div>
+                                <div>
+                                  <span>Similarity</span>
+                                  <strong>{inkResult.similarity}%</strong>
+                                  <small>
+                                    {inkResult.matchedWords} matched words
+                                  </small>
+                                </div>
+                                <div>
+                                  <span>Citation issues</span>
+                                  <strong>
+                                    {inkResult.citationIssues +
+                                      inkResult.uncitedClaims}
+                                  </strong>
+                                  <small>
+                                    {inkResult.citationIssues} reference ·{" "}
+                                    {inkResult.uncitedClaims} uncited
+                                  </small>
+                                </div>
+                                <div>
+                                  <span>Integrity flags</span>
+                                  <strong>{inkResult.integrityFlags}</strong>
+                                  <small>
+                                    {inkResult.integrityFlags === 0
+                                      ? "No hidden anomalies"
+                                      : "Review flagged markers"}
+                                  </small>
+                                </div>
+                              </div>
+                            </>
+                          )
+                        )}
+                      </div>
+                    )}
                     <div className="assignment-editor-grid">
                       <nav
                         className="assignment-page-rail"

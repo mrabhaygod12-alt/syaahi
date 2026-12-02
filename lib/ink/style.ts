@@ -3,11 +3,8 @@ import { type Sentence, tokens, segment } from "./text";
 /**
  * Stylometric analysis for the AI Ink integrity engine.
  *
- * This does not attempt to "detect AI" and it does not claim to. It measures
- * properties of the writing that are worth a learner's attention, and reports
- * them with the evidence that produced each number. Every signal is
- * explainable in one sentence and traceable to specific spans, because a
- * score nobody can interrogate is not useful to a student trying to improve.
+ * Measures observable properties of the writing that are worth a learner's
+ * attention, and reports them with the evidence that produced each number.
  */
 
 export interface Signal {
@@ -37,7 +34,7 @@ export interface StyleReport {
   signals: Signal[];
   /** 0–100 composite of the weighted style signals. */
   footprint: number;
-  /** Bucketed verdict for the UI. Never presented as a probability of AI authorship. */
+  /** Bucketed verdict for the UI. */
   band: "clear" | "watch" | "elevated";
   spans: Span[];
   vocabulary: {
@@ -64,9 +61,9 @@ const scale = (value: number, lo: number, hi: number) =>
 
 /**
  * Connective phrases that appear far more often in machine-drafted prose than
- * in student writing. Counted per 100 words so document length doesn't skew it.
+ * in student writing. Counted per 100 words using strict word-boundary matching.
  */
-const FORMULAIC = [
+export const FORMULAIC_PHRASES = [
   "it is important to note",
   "it is worth noting",
   "it should be noted",
@@ -114,10 +111,10 @@ const FORMULAIC = [
   "cutting-edge",
   "game-changer",
   "revolutionize",
-];
+] as const;
 
 /** Hedges and intensifiers that flatten a writer's own judgement. */
-const FLAT_AFFECT = [
+export const FLAT_AFFECT_PHRASES = [
   "very important",
   "highly significant",
   "extremely useful",
@@ -126,18 +123,43 @@ const FLAT_AFFECT = [
   "truly remarkable",
   "incredibly",
   "remarkably",
-];
+] as const;
 
-function countOccurrences(haystack: string, needle: string): number {
-  if (!needle) return 0;
-  let count = 0;
-  let from = 0;
-  for (;;) {
-    const at = haystack.indexOf(needle, from);
-    if (at === -1) return count;
-    count += 1;
-    from = at + needle.length;
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Build a global case-insensitive Unicode word-boundary regex for a phrase. */
+export function phraseBoundaryRegex(phrase: string): RegExp {
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}])${escapeRegex(phrase)}(?![\\p{L}\\p{N}])`,
+    "giu",
+  );
+}
+
+export interface PhraseMatchOffset {
+  phrase: string;
+  start: number;
+  end: number;
+}
+
+export function findPhraseMatches(
+  text: string,
+  phrases: readonly string[],
+): PhraseMatchOffset[] {
+  const hits: PhraseMatchOffset[] = [];
+  for (const phrase of phrases) {
+    const re = phraseBoundaryRegex(phrase);
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text))) {
+      hits.push({
+        phrase,
+        start: m.index,
+        end: m.index + m[0].length,
+      });
+    }
   }
+  return hits.sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
 /** Coefficient of variation of sentence length — the core "burstiness" measure. */
@@ -200,7 +222,6 @@ function repeatedOpenings(list: Sentence[]) {
 export function analyseStyle(input: string): StyleReport {
   const doc = segment(input);
   const text = doc.text;
-  const lower = text.toLowerCase();
   const per100 = (n: number) => (doc.words ? (n / doc.words) * 100 : 0);
 
   const words = tokens(text);
@@ -216,46 +237,39 @@ export function analyseStyle(input: string): StyleReport {
   const stats = sentenceStats(doc.sentences);
 
   // --- Signal 1: sentence-length uniformity ("burstiness") -----------------
-  // Human academic prose typically has a coefficient of variation above 0.5.
   const cv = stats.mean ? stats.stdDev / stats.mean : 0;
-  const uniformity = scale(cv, 0.55, 0.15); // lower CV -> higher score
+  const uniformity = scale(cv, 0.55, 0.15);
 
-  // --- Signal 2: formulaic connective density ------------------------------
-  const formulaicHits: Span[] = [];
-  let formulaicCount = 0;
-  for (const phrase of FORMULAIC) {
-    const n = countOccurrences(lower, phrase);
-    if (!n) continue;
-    formulaicCount += n;
-    if (formulaicHits.length >= 24) continue;
-    let from = 0;
-    for (let i = 0; i < n && formulaicHits.length < 24; i += 1) {
-      const at = lower.indexOf(phrase, from);
-      if (at === -1) break;
-      from = at + phrase.length;
-      // Expand to the containing sentence.
-      const sentence = doc.sentences.find(
-        (s) => s.start <= at && s.end >= at + phrase.length,
-      );
-      formulaicHits.push({
-        start: sentence?.start ?? at,
-        end: sentence?.end ?? at + phrase.length,
-        text: sentence?.text ?? text.slice(at, at + phrase.length),
-        reason: `Formulaic phrase: "${phrase}".`,
-        severity: n >= 3 ? "medium" : "low",
-      });
-    }
+  // --- Signal 2: formulaic connective density (word-boundary safe) ---------
+  const formulaicMatches = findPhraseMatches(text, FORMULAIC_PHRASES);
+  const phraseCounts = new Map<string, number>();
+  for (const match of formulaicMatches) {
+    phraseCounts.set(match.phrase, (phraseCounts.get(match.phrase) || 0) + 1);
   }
+  const formulaicHits: Span[] = [];
+  for (const match of formulaicMatches) {
+    if (formulaicHits.length >= 24) break;
+    const sentence = doc.sentences.find(
+      (s) => s.start <= match.start && s.end >= match.end,
+    );
+    const n = phraseCounts.get(match.phrase) || 1;
+    formulaicHits.push({
+      start: sentence?.start ?? match.start,
+      end: sentence?.end ?? match.end,
+      text: sentence?.text ?? text.slice(match.start, match.end),
+      reason: `Formulaic phrase: "${match.phrase}".`,
+      severity: n >= 3 ? "medium" : "low",
+    });
+  }
+  const formulaicCount = formulaicMatches.length;
   const formulaicDensity = per100(formulaicCount);
   const formulaicSignal = scale(formulaicDensity, 0.2, 3.5);
 
   // --- Signal 3: lexical diversity -----------------------------------------
-  // Very high type-token ratio on a long document suggests thesaurus cycling.
   const diversitySignal =
     doc.words > 120 ? scale(uniqueRatio, 0.36, 0.62) : 0;
 
   // --- Signal 4: paragraph rhythm ------------------------------------------
-  // Uniform paragraph lengths read as templated.
   const paraWords = doc.paragraphs
     .map((p) => p.text.split(/\s+/).filter(Boolean).length)
     .filter((n) => n > 0);
@@ -269,11 +283,9 @@ export function analyseStyle(input: string): StyleReport {
   }
   const rhythmSignal = paraWords.length >= 3 ? scale(paraCv, 0.55, 0.12) : 0;
 
-  // --- Signal 5: flat affect -----------------------------------------------
-  const flatCount = FLAT_AFFECT.reduce(
-    (n, phrase) => n + countOccurrences(lower, phrase),
-    0,
-  );
+  // --- Signal 5: flat affect (word-boundary safe) --------------------------
+  const flatMatches = findPhraseMatches(text, FLAT_AFFECT_PHRASES);
+  const flatCount = flatMatches.length;
   const affectSignal = scale(per100(flatCount), 0, 1.2);
 
   // --- Signal 6: long-word inflation ---------------------------------------
@@ -339,7 +351,6 @@ export function analyseStyle(input: string): StyleReport {
 
   // Spans: the concrete evidence a learner can act on.
   const spans: Span[] = [...formulaicHits, ...repeatedOpenings(doc.sentences)];
-  // Add the flattest sentences: uniform length, no concrete noun, no digit.
   for (const s of doc.sentences) {
     if (spans.length >= 40) break;
     if (s.words < 12 || s.words > 30) continue;

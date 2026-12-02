@@ -1,5 +1,5 @@
 "use client";
-import type { RichNode } from "@/lib/writing/document";
+import { documentText, type RichNode } from "@/lib/writing/document";
 import StoryDocument from "./StoryDocument";
 import { requestJson, ServiceRequestError } from "@/lib/http-client";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
@@ -38,12 +38,93 @@ interface ModerationEvent {
   note: string | null;
 }
 
+interface EditorialSignals {
+  words: number;
+  sentences: number;
+  avgSentenceWords: number;
+  sentenceStdDev: number;
+  uniqueWordPct: number;
+  hiddenChars: number;
+  links: number;
+  repeatedPhrases: number;
+}
+
+function analyzeSubmissionSignals(story: Story): EditorialSignals {
+  const docText = story.document ? documentText(story.document) : "";
+  const text = (docText || story.body || "").trim();
+  const wordsList = text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s'-]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const words = wordsList.length;
+  const uniqueWordPct = words
+    ? Math.round((new Set(wordsList).size / words) * 100)
+    : 0;
+  const sentencesList = text
+    .split(/(?<=[.!?।])\s+|\n{2,}/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  const sentenceLengths = sentencesList.map(
+    (s) => s.split(/\s+/).filter(Boolean).length,
+  );
+  const sentences = sentenceLengths.length;
+  const avgSentenceWords = sentences
+    ? Math.round(
+        (sentenceLengths.reduce((acc, n) => acc + n, 0) / sentences) * 10,
+      ) / 10
+    : 0;
+  const variance = sentences
+    ? sentenceLengths.reduce(
+        (acc, n) => acc + (n - avgSentenceWords) ** 2,
+        0,
+      ) / sentences
+    : 0;
+  const sentenceStdDev = Math.round(Math.sqrt(variance) * 10) / 10;
+  const hiddenChars = (
+    text.match(/[\u200B-\u200D\uFEFF\u202A-\u202E\u2066-\u2069]/g) || []
+  ).length;
+
+  let docLinks = 0;
+  const countNodeLinks = (node?: RichNode) => {
+    if (!node) return;
+    if (Array.isArray(node.marks)) {
+      docLinks += node.marks.filter((m) => m.type === "link").length;
+    }
+    if (Array.isArray(node.content)) node.content.forEach(countNodeLinks);
+  };
+  countNodeLinks(story.document);
+  const urlMatches = (text.match(/https?:\/\/\S+/gi) || []).length;
+  const links = Math.max(docLinks, urlMatches);
+
+  const seen5Grams = new Set<string>();
+  let repeatedPhrases = 0;
+  for (let i = 0; i + 5 <= wordsList.length; i++) {
+    const gram = wordsList.slice(i, i + 5).join(" ");
+    if (seen5Grams.has(gram)) repeatedPhrases++;
+    else seen5Grams.add(gram);
+  }
+
+  return {
+    words,
+    sentences,
+    avgSentenceWords,
+    sentenceStdDev,
+    uniqueWordPct,
+    hiddenChars,
+    links,
+    repeatedPhrases,
+  };
+}
+
 export default function PublicationReview() {
   const [stories, setStories] = useState<Story[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
   const [audit, setAudit] = useState<ModerationEvent[]>([]);
   const [reportFilter, setReportFilter] = useState("open");
   const [note, setNote] = useState<Record<string, string>>({});
+  const [screenOpen, setScreenOpen] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
   const [loading, setLoading] = useState(true);
@@ -154,6 +235,23 @@ export default function PublicationReview() {
   const filteredReports = reports.filter((report) =>
     reportFilter === "all" ? true : report.status === reportFilter,
   );
+
+  function copyStoryText(story: Story) {
+    const docText = story.document ? documentText(story.document) : "";
+    const text = (docText || story.body || "").trim();
+    if (!text) return;
+    navigator.clipboard
+      ?.writeText(text)
+      .then(() => {
+        setCopiedId(story.id);
+        setTimeout(() => {
+          setCopiedId((cur) => (cur === story.id ? "" : cur));
+        }, 2500);
+      })
+      .catch(() => {
+        setMessage("Could not copy submission text to clipboard.");
+      });
+  }
   return (
     <main className="wrap feature-section publication-review">
       <AdminPageHeader
@@ -205,6 +303,74 @@ export default function PublicationReview() {
             <h3>{story.title}</h3>
             <p>{story.summary}</p>
             <StoryDocument document={story.document} fallback={story.body} />
+            <div className="hero-actions" style={{ marginBottom: 12 }}>
+              <button
+                className="btn light"
+                type="button"
+                onClick={() =>
+                  setScreenOpen((cur) => ({
+                    ...cur,
+                    [story.id]: !cur[story.id],
+                  }))
+                }
+              >
+                {screenOpen[story.id]
+                  ? "Hide editorial pre-screen"
+                  : "Editorial pre-screen"}
+              </button>
+              <button
+                className="btn light"
+                type="button"
+                onClick={() => copyStoryText(story)}
+              >
+                {copiedId === story.id
+                  ? "Copied draft text"
+                  : "Copy draft text"}
+              </button>
+              <a
+                className="btn light"
+                href="/ink"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open AI Ink ↗
+              </a>
+            </div>
+            {screenOpen[story.id] &&
+              (() => {
+                const signals = analyzeSubmissionSignals(story);
+                return (
+                  <div
+                    className="card"
+                    role="region"
+                    aria-label={`Editorial pre-screen for ${story.title}`}
+                    style={{ marginBottom: 12 }}
+                  >
+                    <p className="eyebrow">
+                      READ-ONLY EDITORIAL PRE-SCREEN · LOCAL HEURISTIC
+                    </p>
+                    <p>
+                      <strong>{signals.words}</strong> words ·{" "}
+                      <strong>{signals.sentences}</strong> sentences · avg{" "}
+                      <strong>{signals.avgSentenceWords}</strong> words/sentence
+                      (σ {signals.sentenceStdDev}) ·{" "}
+                      <strong>{signals.uniqueWordPct}%</strong> unique
+                      vocabulary · <strong>{signals.links}</strong> source link
+                      {signals.links === 1 ? "" : "s"} ·{" "}
+                      <strong>{signals.repeatedPhrases}</strong> repeated
+                      5-word phrase{signals.repeatedPhrases === 1 ? "" : "s"} ·{" "}
+                      <strong>{signals.hiddenChars}</strong> hidden control char
+                      {signals.hiddenChars === 1 ? "" : "s"}
+                    </p>
+                    <p className="small">
+                      Computed locally in your browser from the submission in
+                      view. Does not send private text externally or create an
+                      AI Ink record; use Open AI Ink if you choose to run a
+                      manual scan.
+                    </p>
+                  </div>
+                );
+              })()}
             <label>
               Editorial note
               <input

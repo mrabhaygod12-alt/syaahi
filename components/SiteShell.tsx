@@ -9,7 +9,8 @@ import { publishingPath } from "@/lib/workspace-routing";
 export function SiteFooter() {
   const pathname = usePathname();
   const { user } = useAccount();
-  if (pathname === "/assignment") return null;
+  if (pathname === "/assignment" || pathname?.startsWith("/assignment/"))
+    return null;
   if (pathname === "/ink" || pathname?.startsWith("/ink/")) return null;
   if (
     [
@@ -50,6 +51,8 @@ export function SiteFooter() {
           <a href="/writing">For writers</a>
           <a href="/writing/features">Writer features</a>
           <a href="/writing/pricing">Writer pricing</a>
+          <a href="/ai-ink">AI Ink</a>
+          <a href="/ink/benchmarks">AI Ink Benchmarks</a>
           <a href="/feed.xml">Story feed</a>
           <a href="/writer/support">Help</a>
           <a href="/privacy">Privacy</a>
@@ -82,6 +85,9 @@ export function SiteFooter() {
           [
             "Explore",
             ["Learning workspace", "/dashboard?view=student"],
+            ["Assignment Studio", "/assignment"],
+            ["AI Ink", "/ai-ink"],
+            ["AI Ink Benchmarks", "/ink/benchmarks"],
             ["AI presentations", "/presentations"],
             ["YouTube video to notes", "/youtube-video-to-notes"],
             ["AI-generated notes", "/ai-generated-notes"],

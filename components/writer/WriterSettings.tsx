@@ -6,6 +6,7 @@ import { requestJson, ServiceRequestError } from "@/lib/http-client";
 import { useAccount } from "../WorkspaceProvider";
 import SessionSecurity from "../SessionSecurity";
 import AlternateEmailSettings from "../AlternateEmailSettings";
+import WorkspaceSwitch from "../WorkspaceSwitch";
 import ReadingPreferences from "./ReadingPreferences";
 import "./preferences.css";
 function SettingsContent() {
@@ -122,6 +123,18 @@ function SettingsContent() {
           </p>
         </div>
         <span className="writer-topic">Writer session</span>
+      </div>
+      <div className="writer-setting-row">
+        <div>
+          <h3>Workspace mode</h3>
+          <p>
+            Switch between your writer and student workspaces anytime. Your
+            credits and AI Ink stay shared across both spaces.
+          </p>
+        </div>
+        <WorkspaceSwitch
+          current={user?.workspace === "student" ? "student" : "writer"}
+        />
       </div>
       <div className="writer-setting-row">
         <div>

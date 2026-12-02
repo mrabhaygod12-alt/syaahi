@@ -1,132 +1,340 @@
 "use client";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  UploadCloud,
-  FileText,
-  ScanLine,
+  BookOpen,
   Check,
-  Plus,
-  Link2,
-  Quote,
-  PenLine,
-  ShieldCheck,
-  LoaderCircle,
+  ChevronDown,
+  Cpu,
+  FileText,
   FolderOpen,
+  Layers,
+  Link2,
+  LoaderCircle,
+  Plus,
+  Quote,
+  RotateCcw,
+  ScanLine,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  UploadCloud,
 } from "lucide-react";
-import { requestJson } from "./client";
+import {
+  importInkFile,
+  listInkReports,
+  listOwnedDocuments,
+  listOwnedLessons,
+  runInkAnalysis,
+  setPendingBatchFiles,
+  type OwnedDocumentOption,
+  type OwnedLessonOption,
+} from "./client";
 import { InkDialog, InkPaperArt } from "./InkUI";
-import type { InkSummary } from "./types";
+import type {
+  AiBand,
+  DialectProfile,
+  DocumentExtractionMeta,
+  InkSummary,
+} from "./types";
 import { useInkSearch } from "./InkAccess";
 import { normalise, wordCount } from "@/lib/ink/text";
-interface DocumentOption {
-  id: string;
-  name: string;
+
+const DRAFT_STORAGE_KEY = "syaahi:ink:composer-draft:v1";
+const MIN_CHARS = 200;
+const MAX_CHARS = 120000;
+const MAX_PDF_DOCX_BYTES = 10 * 1024 * 1024;
+const MAX_TEXT_BYTES = 500_000;
+const MAX_BATCH_FILES = 20;
+const ACCEPTED_EXT_RE = /\.(pdf|docx|txt|md|tex)$/i;
+const TEXT_EXT_RE = /\.(txt|md|tex)$/i;
+
+const DIALECT_OPTIONS: Array<{ value: DialectProfile; label: string }> = [
+  { value: "auto", label: "Auto-detect" },
+  { value: "academic", label: "Academic / Research" },
+  { value: "general", label: "General Prose" },
+  { value: "esl", label: "Non-native / ESL" },
+  { value: "hinglish", label: "Hindi / Hinglish" },
+  { value: "technical", label: "Technical / Code Docs" },
+];
+
+const ANALYSIS_STEPS = [
+  "Extracting & Segmenting",
+  "Running AI Detectors & Stylometry",
+  "Matching Sources & Citations",
+  "Calibrating Forensic Report",
+] as const;
+
+const BAND_LABELS: Record<AiBand, string> = {
+  "human-likely": "Human-likely",
+  uncertain: "Uncertain",
+  "ai-likely": "AI-likely",
+  insufficient: "Insufficient",
+};
+
+interface SavedDraftState {
+  title?: string;
+  text?: string;
+  filename?: string;
+  dialect?: DialectProfile;
+  referenceText?: string;
+  attached?: string[];
+  lessonIds?: string[];
+  useIndex?: boolean;
+  verifyScholarly?: boolean;
+  allowWeb?: boolean;
+  allowResearch?: boolean;
+  useLlmForensic?: boolean;
+  savedAt?: string;
 }
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function validateSingleFile(file: File): string | null {
+  if (!ACCEPTED_EXT_RE.test(file.name)) {
+    return `${file.name}: choose a PDF, DOCX, TXT, Markdown, or LaTeX file.`;
+  }
+  if (TEXT_EXT_RE.test(file.name)) {
+    if (file.size > MAX_TEXT_BYTES) {
+      return `${file.name}: text files (TXT, MD, TEX) must be under 500 KB.`;
+    }
+  } else if (file.size > MAX_PDF_DOCX_BYTES) {
+    return `${file.name}: PDF and DOCX files must be under 10 MB.`;
+  }
+  return null;
+}
+
 export default function InkComposer() {
   const router = useRouter();
   const searchConfigured = useInkSearch();
+
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [filename, setFilename] = useState("");
+  const [fileMeta, setFileMeta] = useState<DocumentExtractionMeta | null>(null);
+  const [dialect, setDialect] = useState<DialectProfile>("auto");
   const [referenceText, setReferenceText] = useState("");
   const [allowWeb, setAllowWeb] = useState(false);
   const [useIndex, setUseIndex] = useState(true);
   const [verifyScholarly, setVerifyScholarly] = useState(false);
   const [allowResearch, setAllowResearch] = useState(false);
+  const [useLlmForensic, setUseLlmForensic] = useState(true);
+
   const [busy, setBusy] = useState<"import" | "scan" | null>(null);
+  const [scanStep, setScanStep] = useState(0);
   const [error, setError] = useState("");
-  const [documents, setDocuments] = useState<DocumentOption[]>([]);
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+
+  const [documents, setDocuments] = useState<OwnedDocumentOption[]>([]);
+  const [lessons, setLessons] = useState<OwnedLessonOption[]>([]);
   const [attached, setAttached] = useState<string[]>([]);
+  const [lessonIds, setLessonIds] = useState<string[]>([]);
+
   const [recent, setRecent] = useState<InkSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState(false);
+
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [pending, setPending] = useState<File | null>(null);
+  const [queuedBatchFiles, setQueuedBatchFiles] = useState<File[]>([]);
+
   const fileInput = useRef<HTMLInputElement>(null);
   const requestId = useRef("");
+
   const words = useMemo(() => wordCount(normalise(text)), [text]);
-  const ready = text.trim().length >= 200 && text.length <= 120000 && !busy;
+  const trimmedLength = text.trim().length;
+  const rawLength = text.length;
+  const isTooShort = trimmedLength > 0 && trimmedLength < MIN_CHARS;
+  const isTooLong = rawLength > MAX_CHARS;
+  const isLengthValid = trimmedLength >= MIN_CHARS && rawLength <= MAX_CHARS;
+  const ready = isLengthValid && !busy;
+
+  // Hydrate autosaved local draft safely on client mount
   useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SavedDraftState;
+        if (typeof parsed.title === "string") setTitle(parsed.title);
+        if (typeof parsed.text === "string") setText(parsed.text);
+        if (typeof parsed.filename === "string") setFilename(parsed.filename);
+        if (
+          parsed.dialect &&
+          DIALECT_OPTIONS.some((opt) => opt.value === parsed.dialect)
+        ) {
+          setDialect(parsed.dialect);
+        }
+        if (typeof parsed.referenceText === "string")
+          setReferenceText(parsed.referenceText);
+        if (Array.isArray(parsed.attached))
+          setAttached(
+            parsed.attached.filter((x): x is string => typeof x === "string"),
+          );
+        if (Array.isArray(parsed.lessonIds))
+          setLessonIds(
+            parsed.lessonIds.filter((x): x is string => typeof x === "string"),
+          );
+        if (typeof parsed.useIndex === "boolean") setUseIndex(parsed.useIndex);
+        if (typeof parsed.verifyScholarly === "boolean")
+          setVerifyScholarly(parsed.verifyScholarly);
+        if (typeof parsed.allowWeb === "boolean") setAllowWeb(parsed.allowWeb);
+        if (typeof parsed.allowResearch === "boolean")
+          setAllowResearch(parsed.allowResearch);
+        if (typeof parsed.useLlmForensic === "boolean")
+          setUseLlmForensic(parsed.useLlmForensic);
+        if (typeof parsed.savedAt === "string") setSavedAt(parsed.savedAt);
+      }
+    } catch {
+      // Ignore corrupt or blocked localStorage
+    } finally {
+      setDraftHydrated(true);
+    }
+  }, []);
+
+  // Debounced autosave to localStorage
+  useEffect(() => {
+    if (!draftHydrated) return;
+    const timer = window.setTimeout(() => {
+      try {
+        if (!text && !title && !referenceText) {
+          window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+          setSavedAt(null);
+          return;
+        }
+        const now = new Date().toISOString();
+        const payload: SavedDraftState = {
+          title,
+          text,
+          filename,
+          dialect,
+          referenceText,
+          attached,
+          lessonIds,
+          useIndex,
+          verifyScholarly,
+          allowWeb,
+          allowResearch,
+          useLlmForensic,
+          savedAt: now,
+        };
+        window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+        setSavedAt(now);
+      } catch {
+        // Storage full or disabled
+      }
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [
+    draftHydrated,
+    title,
+    text,
+    filename,
+    dialect,
+    referenceText,
+    attached,
+    lessonIds,
+    useIndex,
+    verifyScholarly,
+    allowWeb,
+    allowResearch,
+    useLlmForensic,
+  ]);
+
+  // Fetch recent reports, uploaded study PDFs, and saved lessons
+  useEffect(() => {
+    const controller = new AbortController();
     let active = true;
-    requestJson<{ reports: InkSummary[] }>("/api/ink")
-      .then(({ data }) => {
-        if (active) setRecent(data.reports.slice(0, 3));
+
+    listInkReports({ limit: 3, sort: "recent" }, controller.signal)
+      .then((res) => {
+        if (active) setRecent(res.reports.slice(0, 3));
       })
       .catch(() => {
-        if (active) setListError(true);
+        if (active && !controller.signal.aborted) setListError(true);
       })
       .finally(() => {
         if (active) setLoading(false);
       });
-    requestJson<{ documents: DocumentOption[] }>("/api/documents")
-      .then(({ data }) => {
-        if (active) setDocuments(data.documents || []);
-      })
-      .catch(() => {});
+
+    listOwnedDocuments(controller.signal).then((docs) => {
+      if (active) setDocuments(docs);
+    });
+
+    listOwnedLessons(controller.signal).then((owned) => {
+      if (active) setLessons(owned);
+    });
+
     return () => {
       active = false;
+      controller.abort();
     };
   }, []);
+
+  // Reset idempotency requestId whenever scan inputs change
   useEffect(() => {
     requestId.current = "";
   }, [
     text,
     title,
+    dialect,
     referenceText,
     allowWeb,
     attached,
+    lessonIds,
     useIndex,
     verifyScholarly,
     allowResearch,
+    useLlmForensic,
   ]);
-  async function run() {
-    if (!ready) return;
-    setBusy("scan");
-    setError("");
-    if (!requestId.current) requestId.current = crypto.randomUUID();
-    try {
-      const { data } = await requestJson<{ report: { id: string } }>(
-        "/api/ink",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "analyse",
-            title,
-            text,
-            referenceText,
-            allowWeb,
-            useIndex,
-            verifyScholarly,
-            allowResearch,
-            sourceIds: attached,
-            requestId: requestId.current,
-          }),
-        },
-      );
-      router.push(`/ink/report/${data.report.id}`);
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Check failed. Your draft is unchanged.",
-      );
-      setBusy(null);
-    }
-  }
-  async function importFile(file?: File, replace = false) {
-    if (!file || busy) return;
-    if (!/\.(pdf|docx|txt|md|tex)$/i.test(file.name)) {
-      setError("Choose a PDF, DOCX, TXT, Markdown or LaTeX file.");
+
+  // Advance visible progress milestones while scan request runs
+  useEffect(() => {
+    if (busy !== "scan") {
+      setScanStep(0);
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setError("Choose a document under 10 MB.");
+    setScanStep(0);
+    const t1 = window.setTimeout(() => setScanStep(1), 900);
+    const t2 = window.setTimeout(() => setScanStep(2), 2300);
+    const t3 = window.setTimeout(() => setScanStep(3), 4200);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, [busy]);
+
+  function clearDraft() {
+    setTitle("");
+    setText("");
+    setFilename("");
+    setFileMeta(null);
+    setQueuedBatchFiles([]);
+    setError("");
+    setSavedAt(null);
+    requestId.current = "";
+    try {
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
+  async function importFile(file?: File, replace = false) {
+    if (!file || busy) return;
+    const validationError = validateSingleFile(file);
+    if (validationError) {
+      setError(validationError);
       return;
     }
     if (text.trim() && !replace) {
@@ -134,18 +342,14 @@ export default function InkComposer() {
       return;
     }
     setPending(null);
+    setQueuedBatchFiles([]);
     setBusy("import");
     setError("");
     try {
-      const body = new FormData();
-      body.set("file", file);
-      const { data } = await requestJson<{ text: string; name: string }>(
-        "/api/ink/import",
-        { method: "POST", body },
-        55000,
-      );
+      const data = await importInkFile(file);
       setText(data.text);
       setFilename(data.name);
+      setFileMeta(data.meta || null);
       setTitle(data.name.replace(/\.[^.]+$/, ""));
     } catch (e) {
       setError(
@@ -157,112 +361,322 @@ export default function InkComposer() {
       setBusy(null);
     }
   }
+
+  function handleIncomingFiles(fileList: FileList | File[] | null) {
+    if (!fileList || busy) return;
+    const list = Array.from(fileList);
+    if (!list.length) return;
+
+    if (list.length === 1) {
+      void importFile(list[0]);
+      return;
+    }
+
+    const valid: File[] = [];
+    const invalidReasons: string[] = [];
+    for (const f of list.slice(0, MAX_BATCH_FILES)) {
+      const err = validateSingleFile(f);
+      if (err) invalidReasons.push(err);
+      else valid.push(f);
+    }
+    if (list.length > MAX_BATCH_FILES) {
+      invalidReasons.push(
+        `Only the first ${MAX_BATCH_FILES} files were staged for batch processing.`,
+      );
+    }
+
+    if (valid.length >= 2) {
+      setQueuedBatchFiles(valid);
+      setError(invalidReasons.length ? invalidReasons[0] : "");
+    } else if (valid.length === 1) {
+      setError(
+        invalidReasons.length
+          ? `${invalidReasons[0]} Importing the 1 valid file into the editor instead.`
+          : "",
+      );
+      void importFile(valid[0]);
+    } else {
+      setQueuedBatchFiles([]);
+      setError(
+        invalidReasons[0] ||
+          "Choose PDF, DOCX, TXT, Markdown, or LaTeX documents.",
+      );
+    }
+  }
+
+  function sendFilesToBatch() {
+    if (queuedBatchFiles.length < 2) return;
+    setPendingBatchFiles(queuedBatchFiles);
+    router.push("/ink/batch");
+  }
+
+  async function run() {
+    if (!ready) return;
+    setBusy("scan");
+    setError("");
+    if (!requestId.current) requestId.current = crypto.randomUUID();
+    try {
+      const result = await runInkAnalysis({
+        title,
+        text,
+        dialect,
+        lessonIds,
+        sourceIds: attached,
+        referenceText,
+        useIndex,
+        allowWeb: searchConfigured ? allowWeb : false,
+        verifyScholarly,
+        allowResearch,
+        useLlmForensic,
+        documentMeta: fileMeta || undefined,
+        requestId: requestId.current,
+      });
+      try {
+        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+      router.push(`/ink/report/${result.report.id}`);
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Check failed. Your draft is unchanged.",
+      );
+      setBusy(null);
+    }
+  }
+
+  const comparisonCount =
+    attached.length + lessonIds.length + (referenceText.trim() ? 1 : 0);
+
   return (
-    <main className="ink-page ink-page--wide">
+    <div className="ink-page ink-page--wide">
       <div className="ink-lead ink-composer-lead" data-ink-reveal>
         <div>
           <p className="ink-kicker">
-            <span /> DOCUMENT CHECK
+            <span aria-hidden="true" /> SCAN STUDIO
           </p>
           <h1>
             Good ideas.
             <br />
             <span>Your words.</span>
           </h1>
-          <p>Compare sources. Inspect the evidence. Export your report.</p>
+          <p>
+            Calibrate AI authorship signals, compare sources and paraphrases,
+            verify citations, and export a private forensic dossier.
+          </p>
         </div>
         <div className="ink-process" aria-label="Workflow">
           <span className="is-current">
             <b>01</b> Upload
           </span>
-          <i />
+          <i aria-hidden="true" />
           <span>
-            <b>02</b> Review
+            <b>02</b> Forensics
           </span>
-          <i />
+          <i aria-hidden="true" />
           <span>
-            <b>03</b> Report
+            <b>03</b> Dossier
           </span>
         </div>
       </div>
+
       <div className="ink-studio-grid" data-ink-reveal>
-        <section className="ink-upload-card" aria-label="Submit a draft">
+        <section
+          className="ink-upload-card"
+          aria-label="Submit a draft"
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!busy) setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDragging(false);
+            }
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            handleIncomingFiles(e.dataTransfer.files);
+          }}
+        >
           <div className="ink-section-head">
             <span>
-              <FileText size={18} /> Your document
+              <FileText size={18} aria-hidden="true" /> Your document
             </span>
-            <span className="ink-tag">PDF · DOCX · TEXT</span>
+            <span className="ink-tag">PDF · DOCX · TXT · MD · TEX</span>
           </div>
+
           <input
             ref={fileInput}
             id="ink-file"
             className="ink-visually-hidden"
             type="file"
+            multiple
             aria-label="Import a paper or chapter"
             accept=".pdf,.docx,.txt,.md,.tex"
             disabled={!!busy}
             onChange={(e) => {
-              void importFile(e.target.files?.[0]);
+              handleIncomingFiles(e.target.files);
               e.target.value = "";
             }}
           />
+
+          {queuedBatchFiles.length >= 2 && (
+            <div className="ink-dropzone-multi" role="region" aria-label="Multiple files staged for batch">
+              <div className="ink-dropzone-multi-head">
+                <div>
+                  <h2>
+                    {queuedBatchFiles.length} documents ready for Batch Queue
+                  </h2>
+                  <p>
+                    Single Scan Studio checks one document at a time. Forward
+                    all {queuedBatchFiles.length} files directly into a cohort
+                    batch job.
+                  </p>
+                </div>
+                <span className="ink-tag" data-tone="info">
+                  <Layers size={13} aria-hidden="true" />{" "}
+                  {queuedBatchFiles.length} files
+                </span>
+              </div>
+              <ul>
+                {queuedBatchFiles.map((f, idx) => (
+                  <li key={`${f.name}-${idx}`}>
+                    <span>{f.name}</span>
+                    <span className="ink-count">{formatBytes(f.size)}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="ink-chip-row">
+                <button
+                  type="button"
+                  className="ink-btn"
+                  onClick={sendFilesToBatch}
+                >
+                  <Layers size={16} aria-hidden="true" /> Send{" "}
+                  {queuedBatchFiles.length} files to Batch Queue{" "}
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="ink-btn ink-btn--ghost"
+                  onClick={() => void importFile(queuedBatchFiles[0])}
+                >
+                  Check first file only
+                </button>
+                <button
+                  type="button"
+                  className="ink-clear-btn"
+                  onClick={() => setQueuedBatchFiles([])}
+                >
+                  Clear batch selection
+                </button>
+              </div>
+            </div>
+          )}
+
           {!text ? (
-            <div
-              className={`ink-dropzone${dragging ? " is-dragging" : ""}`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (!busy) setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragging(false);
-                void importFile(e.dataTransfer.files[0]);
-              }}
-            >
+            <div className={`ink-dropzone${dragging ? " is-dragging" : ""}`}>
               <InkPaperArt scanning={busy === "import"} />
               <h2>
                 {busy === "import"
                   ? "Reading your document…"
-                  : "Drop your document here"}
+                  : "Drop 1 document here, or 2+ for Batch Queue"}
               </h2>
-              <p>Research paper, book chapter or a first draft.</p>
+              <p>
+                Research paper, book chapter, essay, or multiple cohort files.
+              </p>
               <button
+                type="button"
                 className="ink-btn"
                 disabled={!!busy}
                 onClick={() => fileInput.current?.click()}
               >
-                <UploadCloud size={18} /> Upload document
+                <UploadCloud size={18} aria-hidden="true" /> Upload document
               </button>
-              <span className="ink-file-limits">PDF or DOCX, up to 10 MB</span>
+              <span className="ink-file-limits">
+                PDF or DOCX up to 10 MB · TXT, MD, TEX up to 500 KB
+              </span>
               <button
+                type="button"
                 className="ink-text-link"
                 disabled={!!busy}
                 onClick={() => setPasteOpen(true)}
               >
-                Or paste your text <ArrowRight size={14} />
+                Or paste your text <ArrowRight size={14} aria-hidden="true" />
               </button>
             </div>
           ) : (
             <div className="ink-loaded-document">
               <div className="ink-file-chip">
-                <span className="ink-file-symbol">
+                <span className="ink-file-symbol" aria-hidden="true">
                   <FileText size={21} />
                 </span>
                 <div>
                   <strong>{filename || "Pasted draft"}</strong>
                   <small>{words.toLocaleString()} words</small>
                 </div>
-                <button
-                  className="ink-icon-btn"
-                  disabled={!!busy}
-                  aria-label="Replace document"
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <UploadCloud size={18} />
-                </button>
+                <div className="ink-file-chip-actions">
+                  <button
+                    type="button"
+                    className="ink-clear-btn"
+                    disabled={!!busy}
+                    onClick={clearDraft}
+                    aria-label="Clear draft"
+                  >
+                    <RotateCcw size={14} aria-hidden="true" /> Clear draft
+                  </button>
+                  <button
+                    type="button"
+                    className="ink-icon-btn"
+                    disabled={!!busy}
+                    aria-label="Replace document"
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    <UploadCloud size={18} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-              <label htmlFor="ink-title">Title</label>
+
+              {fileMeta && (
+                <div className="ink-meta-badges" aria-label="Document metadata">
+                  <span className="ink-tag" data-tone="info">
+                    {fileMeta.fileType.toUpperCase()}
+                  </span>
+                  {fileMeta.pageCount !== null && (
+                    <span className="ink-tag">
+                      {fileMeta.pageCount}{" "}
+                      {fileMeta.pageCount === 1 ? "page" : "pages"}
+                    </span>
+                  )}
+                  <span className="ink-tag">
+                    {fileMeta.wordCount.toLocaleString()} extracted words
+                  </span>
+                  {fileMeta.encoding && (
+                    <span className="ink-tag">
+                      {fileMeta.encoding.toUpperCase()}
+                    </span>
+                  )}
+                  {fileMeta.scriptProfile &&
+                    fileMeta.scriptProfile.primaryScript !== "latin" && (
+                      <span className="ink-tag" data-tone="info">
+                        Script: {fileMeta.scriptProfile.primaryScript}
+                      </span>
+                    )}
+                </div>
+              )}
+
+              {fileMeta?.warnings && fileMeta.warnings.length > 0 && (
+                <div className="ink-banner" data-tone="warn" role="status">
+                  {fileMeta.warnings.join(" ")}
+                </div>
+              )}
+
+              <label htmlFor="ink-title" className="ink-label">
+                Title
+              </label>
               <input
                 id="ink-title"
                 className="ink-title-input"
@@ -272,7 +686,10 @@ export default function InkComposer() {
                 disabled={!!busy}
                 placeholder="Untitled research paper"
               />
-              <label htmlFor="ink-text">Your text</label>
+
+              <label htmlFor="ink-text" className="ink-label">
+                Your text
+              </label>
               <textarea
                 id="ink-text"
                 className="ink-textarea ink-document-editor"
@@ -282,73 +699,140 @@ export default function InkComposer() {
                 spellCheck
                 aria-describedby="ink-text-help"
               />
+
               <div className="ink-editor-bottom">
                 <span id="ink-text-help" className="ink-count">
-                  {text.length.toLocaleString()} / 120,000 characters
+                  {rawLength.toLocaleString()} / 120,000 characters
+                  {savedAt ? " · Saved locally" : ""}
                 </span>
-                <span className="ink-tag" data-tone="good">
-                  <Check size={12} /> Draft ready
-                </span>
+                {trimmedLength === 0 ? (
+                  <span className="ink-tag">
+                    Minimum {MIN_CHARS} characters
+                  </span>
+                ) : isTooShort ? (
+                  <span className="ink-tag" data-tone="warn">
+                    {MIN_CHARS - trimmedLength} more characters needed
+                  </span>
+                ) : isTooLong ? (
+                  <span className="ink-tag" data-tone="bad">
+                    Exceeds limit by{" "}
+                    {(rawLength - MAX_CHARS).toLocaleString()} chars
+                  </span>
+                ) : (
+                  <span className="ink-tag" data-tone="good">
+                    <Check size={12} aria-hidden="true" /> Draft ready
+                  </span>
+                )}
               </div>
+
+              {(isTooShort || isTooLong) && (
+                <p
+                  className="ink-banner"
+                  data-tone={isTooLong ? "bad" : "warn"}
+                  role="status"
+                >
+                  {isTooLong
+                    ? `Your text is ${rawLength.toLocaleString()} characters. Shorten it below 120,000 characters or split sections across multiple checks.`
+                    : `Add at least ${MIN_CHARS - trimmedLength} more characters (${MIN_CHARS} minimum) so stylometry and authorship calibration can run reliably.`}
+                </p>
+              )}
             </div>
           )}
+
           <div className="ink-upload-footer">
-            <ShieldCheck size={15} />
-            <span>Private report. No public document repository.</span>
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span>
+              Private report. No public document repository or shared training.
+            </span>
           </div>
         </section>
-        <aside className="ink-scan-settings">
+
+        <aside className="ink-scan-settings" aria-label="Check configuration">
           <div className="ink-settings-head">
-            <span className="ink-icon-tile">
+            <span className="ink-icon-tile" aria-hidden="true">
               <ScanLine size={22} />
             </span>
-            <h2>Your check, in focus.</h2>
-            <p>Evidence for your next review.</p>
+            <h2>Forensic scan setup</h2>
+            <p>Calibrate dialect, comparison sources, and signal depth.</p>
           </div>
+
           <div className="ink-check-types">
             {[
               {
+                Icon: Cpu,
+                label: "AI authorship & stylometry",
+                hint: "Perplexity, curvature & sentence heatmap",
+                tone: "blue",
+              },
+              {
                 Icon: Link2,
-                label: "Source overlap",
-                hint: "Passages that match your sources",
+                label: "Source & paraphrase overlap",
+                hint: "Exact matches and semantic rewording",
                 tone: "coral",
               },
               {
                 Icon: Quote,
-                label: "Citation review",
-                hint: "Claims that may need a reference",
+                label: "Citation & DOI review",
+                hint: "Unresolved claims and Crossref checks",
                 tone: "amber",
               },
               {
-                Icon: PenLine,
-                label: "Document integrity",
-                hint: "Text anomalies that need review",
+                Icon: ShieldAlert,
+                label: "Adversarial integrity",
+                hint: "Homoglyphs, invisible chars & evasion",
                 tone: "green",
               },
             ].map(({ Icon, label, hint, tone }) => (
               <div className="ink-check-type" key={label}>
-                <span className={`ink-check-icon ${tone}`}>
+                <span className={`ink-check-icon ${tone}`} aria-hidden="true">
                   <Icon size={17} />
                 </span>
                 <div>
                   <strong>{label}</strong>
                   <small>{hint}</small>
                 </div>
-                <Check size={15} />
+                <Check size={15} aria-hidden="true" />
               </div>
             ))}
           </div>
+
+          <div className="ink-field-block">
+            <label htmlFor="ink-dialect" className="ink-label">
+              Dialect calibration
+            </label>
+            <div className="ink-select-wrap">
+              <select
+                id="ink-dialect"
+                className="ink-dialect-select"
+                value={dialect}
+                onChange={(e) => setDialect(e.target.value as DialectProfile)}
+                disabled={!!busy}
+              >
+                {DIALECT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={16} aria-hidden="true" />
+            </div>
+            <p className="ink-small-print">
+              Adjusts fairness priors to reduce false positives on ESL,
+              Hinglish, and formal academic registers.
+            </p>
+          </div>
+
           <button
+            type="button"
             className="ink-source-button"
             disabled={!!busy}
             onClick={() => setSourcesOpen(true)}
           >
-            <Plus size={16} />
+            <Plus size={16} aria-hidden="true" />
             <span>Add comparison sources</span>
-            <span className="ink-source-count">
-              {attached.length + (referenceText.trim() ? 1 : 0)}
-            </span>
+            <span className="ink-source-count">{comparisonCount}</span>
           </button>
+
           <label className="ink-web-toggle">
             <span>
               <strong>Private source index</strong>
@@ -362,6 +846,7 @@ export default function InkComposer() {
               aria-label="Compare private source index"
             />
           </label>
+
           <label className="ink-web-toggle">
             <span>
               <strong>Verify reference DOIs</strong>
@@ -377,6 +862,7 @@ export default function InkComposer() {
               aria-label="Verify DOI identifiers with Crossref and configured Scopus"
             />
           </label>
+
           <label className="ink-web-toggle">
             <span>
               <strong>
@@ -384,7 +870,7 @@ export default function InkComposer() {
               </strong>
               <small>
                 {searchConfigured
-                  ? "Send selected excerpts to search"
+                  ? "Send selected excerpts to live web search"
                   : "Compare with your added sources"}
               </small>
             </span>
@@ -396,12 +882,12 @@ export default function InkComposer() {
               aria-label="Allow selected excerpts to be sent to web search"
             />
           </label>
+
           <label className="ink-web-toggle">
             <span>
               <strong>Discover research abstracts</strong>
               <small>
-                Send selected excerpts to OpenAlex and Crossref. Abstracts only,
-                not full papers.
+                Send selected excerpts to OpenAlex and Crossref abstracts
               </small>
             </span>
             <input
@@ -412,48 +898,89 @@ export default function InkComposer() {
               aria-label="Allow excerpt research with OpenAlex and Crossref"
             />
           </label>
+
+          <label className="ink-web-toggle">
+            <span>
+              <strong>
+                Deep LLM forensic critic{" "}
+                <Sparkles
+                  size={12}
+                  style={{ display: "inline", verticalAlign: "-1px" }}
+                  aria-hidden="true"
+                />
+              </strong>
+              <small>
+                Qualitative rubric for semantic flatness and cliché risk
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              checked={useLlmForensic}
+              onChange={(e) => setUseLlmForensic(e.target.checked)}
+              disabled={!!busy}
+              aria-label="Enable deep LLM forensic critic"
+            />
+          </label>
+
           <button
+            type="button"
             className="ink-btn ink-btn--scan"
             disabled={!ready}
-            onClick={run}
+            onClick={() => void run()}
           >
             {busy ? (
-              <LoaderCircle className="ink-spin" size={18} />
+              <LoaderCircle className="ink-spin" size={18} aria-hidden="true" />
             ) : (
-              <ScanLine size={18} />
+              <ScanLine size={18} aria-hidden="true" />
             )}{" "}
             {busy === "scan"
               ? "Checking your draft…"
               : busy === "import"
                 ? "Reading document…"
                 : "Check this draft"}
-            {!busy && <ArrowRight size={17} />}
+            {!busy && <ArrowRight size={17} aria-hidden="true" />}
           </button>
+
           <p className="ink-small-print">
-            200–120,000 characters. AI authorship and image origins aren’t
-            assessed. <Link href="/ink/how-it-works">See coverage</Link>
+            200–120,000 characters. AI authorship is calibrated as probability
+            evidence, not proof; figures and images are not assessed.{" "}
+            <Link href="/ink/how-it-works">See methodology</Link>
           </p>
-          {text && !referenceText.trim() && !attached.length && !allowWeb && (
-            <p className="ink-inline-notice">
-              {useIndex
-                ? "Your private index will be checked. The report shows which sources were compared."
-                : "Add a source to compare overlap. Without one, only integrity and citation checks run."}
-            </p>
-          )}
+
+          {text &&
+            !referenceText.trim() &&
+            !attached.length &&
+            !lessonIds.length &&
+            !allowWeb &&
+            !allowResearch && (
+              <p className="ink-inline-notice">
+                {useIndex
+                  ? "Your private index will be checked. The report shows which sources were compared."
+                  : "Add a source to compare overlap. Without one, only AI authorship, integrity, and citation checks run."}
+              </p>
+            )}
         </aside>
       </div>
+
       {error && (
         <div className="ink-banner" data-tone="bad" role="alert">
           {error}
         </div>
       )}
+
       <section className="ink-recent-section" data-ink-reveal>
         <div className="ink-section-title">
           <h2>Recent documents</h2>
-          <Link href="/ink/reports">
-            All reports <ArrowRight size={15} />
-          </Link>
+          <div className="ink-chip-row">
+            <Link href="/ink/batch">
+              <Layers size={15} aria-hidden="true" /> Batch queue
+            </Link>
+            <Link href="/ink/reports">
+              All reports <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
+
         {loading ? (
           <p role="status" className="ink-note">
             Loading your reports…
@@ -461,7 +988,7 @@ export default function InkComposer() {
         ) : listError ? (
           <p className="ink-note">
             Reports couldn’t load.{" "}
-            <Link href="/ink/reports">Try the library.</Link>
+            <Link href="/ink/reports">Try the reports library.</Link>
           </p>
         ) : recent.length ? (
           <div className="ink-recent-grid">
@@ -471,7 +998,7 @@ export default function InkComposer() {
                 key={r.id}
                 href={`/ink/report/${r.id}`}
               >
-                <span className="ink-file-symbol">
+                <span className="ink-file-symbol" aria-hidden="true">
                   <FileText size={21} />
                 </span>
                 <h3>{r.title}</h3>
@@ -479,31 +1006,43 @@ export default function InkComposer() {
                   {r.words.toLocaleString()} words
                 </span>
                 <div>
-                  <span className="ink-tag" data-tone="info">
-                    {r.sources
-                      ? `${r.matched}% matched`
-                      : "No sources compared"}
-                  </span>
-                  <ArrowRight size={17} />
+                  <div className="ink-chip-row">
+                    {r.aiBand && (
+                      <span className="ink-band-pill" data-band={r.aiBand}>
+                        {typeof r.aiScore === "number"
+                          ? `${Math.round(r.aiScore)}% ${BAND_LABELS[r.aiBand]}`
+                          : BAND_LABELS[r.aiBand]}
+                      </span>
+                    )}
+                    <span className="ink-tag" data-tone="info">
+                      {r.sources
+                        ? `${r.matched}% matched`
+                        : "No sources compared"}
+                    </span>
+                  </div>
+                  <ArrowRight size={17} aria-hidden="true" />
                 </div>
               </Link>
             ))}
           </div>
         ) : (
           <div className="ink-recent-empty">
-            <FolderOpen size={23} />
+            <FolderOpen size={23} aria-hidden="true" />
             <span>Your first report will appear here.</span>
             <span className="ink-count">A fresh start.</span>
           </div>
         )}
       </section>
+
       <InkDialog
         open={pasteOpen}
         onClose={() => setPasteOpen(false)}
         title="Paste your draft"
         wide
       >
-        <label htmlFor="ink-paste-title">Title</label>
+        <label htmlFor="ink-paste-title" className="ink-label">
+          Title
+        </label>
         <input
           id="ink-paste-title"
           className="ink-title-input"
@@ -512,7 +1051,9 @@ export default function InkComposer() {
           maxLength={160}
           placeholder="Research paper title"
         />
-        <label htmlFor="ink-paste-text">Your text</label>
+        <label htmlFor="ink-paste-text" className="ink-label">
+          Your text
+        </label>
         <textarea
           id="ink-paste-text"
           className="ink-textarea"
@@ -520,20 +1061,25 @@ export default function InkComposer() {
           onChange={(e) => {
             setText(e.target.value);
             setFilename("");
+            setFileMeta(null);
           }}
           placeholder="Paste at least 200 characters…"
         />
         <div className="ink-dialog-actions">
-          <span className="ink-count">{words.toLocaleString()} words</span>
+          <span className="ink-count">
+            {words.toLocaleString()} words · {rawLength.toLocaleString()} chars
+          </span>
           <button
+            type="button"
             className="ink-btn"
             disabled={!text.trim()}
             onClick={() => setPasteOpen(false)}
           >
-            Use this draft <ArrowRight size={16} />
+            Use this draft <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>
       </InkDialog>
+
       <InkDialog
         open={sourcesOpen}
         onClose={() => setSourcesOpen(false)}
@@ -541,9 +1087,10 @@ export default function InkComposer() {
         wide
       >
         <p className="ink-note">
-          Compare with a passage or your library documents.
+          Compare against a pasted passage, your uploaded study PDFs, or your
+          saved lessons.
         </p>
-        <label htmlFor="ink-reference">
+        <label htmlFor="ink-reference" className="ink-label">
           Reference text to compare (optional)
         </label>
         <textarea
@@ -554,45 +1101,102 @@ export default function InkComposer() {
           onChange={(e) => setReferenceText(e.target.value)}
           placeholder="Paste the original source passage…"
         />
+
         {documents.length > 0 && (
           <>
-            <h3 className="ink-h3">Library · {attached.length}/10 selected</h3>
+            <h3 className="ink-h3">
+              Uploaded study PDFs · {attached.length}/10 selected
+            </h3>
             <div className="ink-library-options">
-              {documents.map((d) => (
-                <button
-                  key={d.id}
-                  aria-pressed={attached.includes(d.id)}
-                  onClick={() =>
-                    setAttached((v) =>
-                      v.includes(d.id)
-                        ? v.filter((x) => x !== d.id)
-                        : v.length < 10
-                          ? [...v, d.id]
-                          : v,
-                    )
-                  }
-                >
-                  <FileText size={17} />
-                  <span>{d.name}</span>
-                  {attached.includes(d.id) ? (
-                    <Check size={17} />
-                  ) : (
-                    <Plus size={17} />
-                  )}
-                </button>
-              ))}
+              {documents.map((d) => {
+                const selected = attached.includes(d.id);
+                return (
+                  <button
+                    type="button"
+                    key={d.id}
+                    aria-pressed={selected}
+                    onClick={() =>
+                      setAttached((v) =>
+                        v.includes(d.id)
+                          ? v.filter((x) => x !== d.id)
+                          : v.length < 10
+                            ? [...v, d.id]
+                            : v,
+                      )
+                    }
+                  >
+                    <FileText size={17} aria-hidden="true" />
+                    <span>{d.name}</span>
+                    {selected ? (
+                      <Check size={17} aria-hidden="true" />
+                    ) : (
+                      <Plus size={17} aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </>
         )}
+
+        {lessons.length > 0 && (
+          <>
+            <h3 className="ink-h3">
+              Saved lessons · {lessonIds.length}/10 selected
+            </h3>
+            <div className="ink-library-options">
+              {lessons.map((l) => {
+                const selected = lessonIds.includes(l.id);
+                return (
+                  <button
+                    type="button"
+                    key={l.id}
+                    aria-pressed={selected}
+                    onClick={() =>
+                      setLessonIds((v) =>
+                        v.includes(l.id)
+                          ? v.filter((x) => x !== l.id)
+                          : v.length < 10
+                            ? [...v, l.id]
+                            : v,
+                      )
+                    }
+                  >
+                    <BookOpen size={17} aria-hidden="true" />
+                    <span>
+                      {l.title} ({l.done} pages)
+                    </span>
+                    {selected ? (
+                      <Check size={17} aria-hidden="true" />
+                    ) : (
+                      <Plus size={17} aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
         <div className="ink-dialog-actions">
-          <Link href="/library" className="ink-text-link">
-            Open library
-          </Link>
-          <button className="ink-btn" onClick={() => setSourcesOpen(false)}>
-            Done <Check size={16} />
+          <div className="ink-chip-row">
+            <Link href="/ink/sources" className="ink-text-link">
+              Manage private index
+            </Link>
+            <Link href="/dashboard?tab=sources" className="ink-text-link">
+              Upload study PDF
+            </Link>
+          </div>
+          <button
+            type="button"
+            className="ink-btn"
+            onClick={() => setSourcesOpen(false)}
+          >
+            Done <Check size={16} aria-hidden="true" />
           </button>
         </div>
       </InkDialog>
+
       <InkDialog
         open={!!pending}
         onClose={() => setPending(null)}
@@ -600,16 +1204,18 @@ export default function InkComposer() {
       >
         <p className="ink-note">
           The new document replaces this desk’s text. Saved reports stay in your
-          library.
+          reports library.
         </p>
         <div className="ink-dialog-actions">
           <button
+            type="button"
             className="ink-btn ink-btn--ghost"
             onClick={() => setPending(null)}
           >
             Keep current draft
           </button>
           <button
+            type="button"
             className="ink-btn"
             onClick={() => void importFile(pending || undefined, true)}
           >
@@ -617,22 +1223,51 @@ export default function InkComposer() {
           </button>
         </div>
       </InkDialog>
+
       <InkDialog
         open={busy === "scan"}
         onClose={() => {}}
         dismissible={false}
         title="Checking your document"
       >
-        <div className="ink-scanning-state">
+        <div className="ink-scanning-state" aria-live="polite">
           <InkPaperArt scanning />
-          <h3>Looking a little closer.</h3>
-          <p role="status">Comparing sources and reviewing writing patterns…</p>
+          <h3>Running AI &amp; source forensics</h3>
+          <p role="status">{ANALYSIS_STEPS[scanStep]}…</p>
+
+          <ol className="ink-steps-list">
+            {ANALYSIS_STEPS.map((label, idx) => {
+              const state =
+                idx < scanStep
+                  ? "done"
+                  : idx === scanStep
+                    ? "active"
+                    : "pending";
+              return (
+                <li key={label} className="ink-step-item" data-state={state}>
+                  {state === "done" ? (
+                    <Check size={16} aria-hidden="true" />
+                  ) : state === "active" ? (
+                    <LoaderCircle
+                      size={16}
+                      className="ink-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <span className="ink-step-dot" aria-hidden="true" />
+                  )}
+                  <span>{label}</span>
+                </li>
+              );
+            })}
+          </ol>
+
           <span className="ink-progress-track">
             <i />
           </span>
-          <small>Your report opens when the check finishes.</small>
+          <small>Your forensic dossier opens automatically when finished.</small>
         </div>
       </InkDialog>
-    </main>
+    </div>
   );
 }

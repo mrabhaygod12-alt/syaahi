@@ -17,7 +17,10 @@ export type MetricEvent =
   | "note_ready"
   | "quiz_used"
   | "flashcard_used"
-  | "paid";
+  | "paid"
+  | "ink_scan"
+  | "ink_batch"
+  | "assignment_created";
 interface Cohort {
   id: string;
   created: string;
@@ -217,6 +220,9 @@ export function summarizeMetrics(rows: Cohort[], at = Date.now()) {
     firstNote: count("note_ready"),
     quiz: count("quiz_used"),
     flashcards: count("flashcard_used"),
+    inkScans: count("ink_scan"),
+    inkBatches: count("ink_batch"),
+    assignmentsCreated: count("assignment_created"),
     paid: count("paid"),
     referralShares: count("referral_share"),
     retention: { D1: retention(1), D7: retention(7), D30: retention(30) },

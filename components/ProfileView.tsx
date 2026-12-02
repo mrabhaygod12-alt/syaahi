@@ -1,6 +1,7 @@
 "use client";
 import SessionSecurity from "./SessionSecurity";
 import AlternateEmailSettings from "./AlternateEmailSettings";
+import WorkspaceSwitch from "./WorkspaceSwitch";
 import { requestJson } from "@/lib/http-client";
 
 import { useEffect, useState, useRef } from "react";
@@ -683,99 +684,129 @@ export default function ProfileView() {
 
       {/* TAB 2: Account Details */}
       {activeTab === "details" && (
-        <div className="card" style={{ padding: 28, maxWidth: 640 }}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleSave();
-            }}
-            style={{ display: "grid", gap: 20 }}
-          >
-            <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
-              Full Name
-              <input
-                type="text"
-                value={name}
-                maxLength={80}
-                onChange={(e) => setName(e.target.value)}
-                required
-                style={{
-                  padding: "10px 14px",
-                  borderRadius: 8,
-                  border: "1px solid #d1d5db",
-                }}
-              />
-            </label>
-
-            <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
-              Email Address (Account ID)
-              <input
-                type="email"
-                value={profile.email}
-                disabled
-                style={{
-                  padding: "10px 14px",
-                  borderRadius: 8,
-                  border: "1px solid #e5e7eb",
-                  background: "#f3f4f6",
-                  color: "#6b7280",
-                }}
-              />
-              <span
-                className="small"
-                style={{ color: "#6b7280", fontWeight: 400 }}
-              >
-                Email cannot be changed directly for security and billing
-                protection.
-              </span>
-            </label>
-
-            {profile.referralCode && (
-              <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
-                Your Referral Code
-                <div style={{ display: "flex", gap: 8 }}>
-                  <input
-                    type="text"
-                    value={profile.referralCode}
-                    readOnly
-                    style={{
-                      padding: "10px 14px",
-                      borderRadius: 8,
-                      border: "1px solid #e5e7eb",
-                      background: "#f9fafb",
-                      flex: 1,
-                      fontWeight: 800,
-                      letterSpacing: "0.08em",
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn light"
-                    onClick={() => {
-                      navigator.clipboard.writeText(
-                        `${window.location.origin}/signup?ref=${profile.referralCode}`,
-                      );
-                      setStatusMsg({
-                        type: "success",
-                        text: "Referral invite link copied to clipboard! 📋",
-                      });
-                    }}
-                  >
-                    Copy Link
-                  </button>
-                </div>
-              </label>
-            )}
-
-            <button
-              type="submit"
-              className="btn dark"
-              disabled={saving}
-              style={{ width: "fit-content", padding: "10px 24px" }}
+        <div style={{ display: "grid", gap: 20, maxWidth: 640 }}>
+          <div className="card" style={{ padding: 28 }}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSave();
+              }}
+              style={{ display: "grid", gap: 20 }}
             >
-              {saving ? "Saving Changes..." : "Save Details"}
-            </button>
-          </form>
+              <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
+                Full Name
+                <input
+                  type="text"
+                  value={name}
+                  maxLength={80}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  style={{
+                    padding: "10px 14px",
+                    borderRadius: 8,
+                    border: "1px solid #d1d5db",
+                  }}
+                />
+              </label>
+
+              <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
+                Email Address (Account ID)
+                <input
+                  type="email"
+                  value={profile.email}
+                  disabled
+                  style={{
+                    padding: "10px 14px",
+                    borderRadius: 8,
+                    border: "1px solid #e5e7eb",
+                    background: "#f3f4f6",
+                    color: "#6b7280",
+                  }}
+                />
+                <span
+                  className="small"
+                  style={{ color: "#6b7280", fontWeight: 400 }}
+                >
+                  Email cannot be changed directly for security and billing
+                  protection.
+                </span>
+              </label>
+
+              {profile.referralCode && (
+                <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
+                  Your Referral Code
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <input
+                      type="text"
+                      value={profile.referralCode}
+                      readOnly
+                      style={{
+                        padding: "10px 14px",
+                        borderRadius: 8,
+                        border: "1px solid #e5e7eb",
+                        background: "#f9fafb",
+                        flex: 1,
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn light"
+                      onClick={() => {
+                        navigator.clipboard.writeText(
+                          `${window.location.origin}/signup?ref=${profile.referralCode}`,
+                        );
+                        setStatusMsg({
+                          type: "success",
+                          text: "Referral invite link copied to clipboard! 📋",
+                        });
+                      }}
+                    >
+                      Copy Link
+                    </button>
+                  </div>
+                </label>
+              )}
+
+              <button
+                type="submit"
+                className="btn dark"
+                disabled={saving}
+                style={{ width: "fit-content", padding: "10px 24px" }}
+              >
+                {saving ? "Saving Changes..." : "Save Details"}
+              </button>
+            </form>
+          </div>
+
+          <div
+            className="card"
+            style={{
+              padding: 24,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 16,
+            }}
+          >
+            <div>
+              <h3 style={{ margin: "0 0 4px", fontSize: "1.05rem" }}>
+                Workspace Mode
+              </h3>
+              <p className="small" style={{ margin: 0, color: "#4b5563" }}>
+                Active workspace:{" "}
+                <strong>
+                  {profile.workspace === "writer" ? "Writer" : "Student"}
+                </strong>
+                . Your credits and AI Ink work across your account.
+              </p>
+            </div>
+            <WorkspaceSwitch
+              current={profile.workspace === "writer" ? "writer" : "student"}
+            />
+          </div>
         </div>
       )}
 

@@ -453,10 +453,47 @@ export default function AdminUsers() {
           <section className="admin-panel">
             <h2>Account activity</h2>
             <p>
-                {detail.activity.credits} credits ·{" "}
-                {detail.activity.orders.length} recent orders ·{" "}
-                {detail.activity.storyCount} stories ({detail.activity.publishedStoryCount} published) ·{" "}
-                {detail.activity.privateStudyDocumentCount} private study documents · {detail.activity.tickets.length} support tickets
+              {detail.activity.credits} credits ·{" "}
+              {detail.activity.orders.length} recent orders ·{" "}
+              {detail.activity.storyCount} stories (
+              {detail.activity.publishedStoryCount} published) ·{" "}
+              {detail.activity.privateStudyDocumentCount} private study
+              documents · {detail.activity.tickets.length} support tickets
+            </p>
+            <dl className="admin-account-facts">
+              <div>
+                <dt>AI Ink entitlement</dt>
+                <dd>
+                  {detail.activity.inkEntitled
+                    ? "Entitled (plan or credits)"
+                    : "Not entitled"}
+                </dd>
+              </div>
+              <div>
+                <dt>AI Ink reports</dt>
+                <dd>
+                  {Number(detail.activity.inkReportCount ?? 0).toLocaleString()}
+                </dd>
+              </div>
+              <div>
+                <dt>AI Ink batch jobs</dt>
+                <dd>
+                  {Number(detail.activity.inkBatchCount ?? 0).toLocaleString()}
+                </dd>
+              </div>
+              <div>
+                <dt>AI Ink private index</dt>
+                <dd>
+                  {Number(
+                    detail.activity.inkIndexSourceCount ?? 0,
+                  ).toLocaleString()}{" "}
+                  sources
+                </dd>
+              </div>
+            </dl>
+            <p className="small">
+              AI Ink indicators show metadata counts only; private submission
+              text and comparison sources are never displayed.
             </p>
             <div className="admin-credit-grant">
               <div className="admin-credit-heading">

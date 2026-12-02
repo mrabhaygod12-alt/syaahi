@@ -36,6 +36,8 @@ export default function SiteHeader() {
     path === "/admin" ||
     path.startsWith("/admin/") ||
     path.startsWith("/lesson/") ||
+    path === "/assignment" ||
+    path.startsWith("/assignment/") ||
     path === "/presentations" ||
     path.startsWith("/presentations/") ||
     path === "/ink" ||
@@ -55,22 +57,25 @@ export default function SiteHeader() {
       </header>
     );
   const editorial = publishingPath(path) || user?.workspace === "writer";
+  const inkHref = user ? "/ink" : "/ai-ink";
   const links = editorial
     ? [
         ["Discover", "/community"],
         ["For writers", "/writing"],
+        ["AI Ink", inkHref],
         ["Membership", "/writer/membership"],
       ]
     : !user && path === "/"
       ? [
           ["For learners", "/#learn"],
+          ["AI Ink", "/ai-ink"],
           ["For writers", "/writing"],
           ["Examples", "/examples"],
           ["Plans", "/pricing"],
         ]
       : [
           ["Workspace", "/dashboard"],
-          ["AI Ink", user ? "/ink" : "/ai-ink"],
+          ["AI Ink", inkHref],
           ["Subjects", "/subjects"],
           ["Blog", "/blog"],
           ["About", "/about"],

@@ -152,6 +152,23 @@ export default function AdminOverview() {
                   <strong>{data.services.videoQueue}</strong>
                 </div>
                 <div className="admin-service-row">
+                  <span>
+                    Assignment Studio queue
+                    {data.services.assignmentQueue && (
+                      <>
+                        <br />
+                        <small>
+                          {data.services.assignmentQueue.queued} queued ·{" "}
+                          {data.services.assignmentQueue.working} writing ·{" "}
+                          {data.services.assignmentQueue.outline} awaiting
+                          outline
+                        </small>
+                      </>
+                    )}
+                  </span>
+                  <strong>{data.services.assignmentQueue?.active ?? 0}</strong>
+                </div>
+                <div className="admin-service-row">
                   <span>Worker mode</span>
                   <span className="admin-status-chip">
                     {data.services.worker.mode}
@@ -194,6 +211,76 @@ export default function AdminOverview() {
                   <p>No eligible AI provider configured.</p>
                 )}
               </section>
+              {data.services.aiInk && (
+                <section className="admin-panel">
+                  <h2>AI Ink 3.0 health</h2>
+                  <p>
+                    Readiness indicators for authorship detection, search,
+                    scholarly verification, batch queue, and PDF export.
+                  </p>
+                  <div className="admin-service-row">
+                    <span>
+                      <b>Authorship detector</b>
+                      <br />
+                      <small>{data.services.aiInk.neuralDetector.label}</small>
+                    </span>
+                    <span className="admin-status-chip">
+                      {data.services.aiInk.neuralDetector.microserviceConfigured
+                        ? "Neural service"
+                        : data.services.aiInk.neuralDetector.hfConfigured
+                          ? "HF + fallback"
+                          : "Local fallback"}
+                    </span>
+                  </div>
+                  <div className="admin-service-row">
+                    <span>
+                      <b>Web search</b>
+                      <br />
+                      <small>{data.services.aiInk.webSearch.label}</small>
+                    </span>
+                    <span className="admin-status-chip">
+                      {data.services.aiInk.webSearch.configured
+                        ? data.services.aiInk.webSearch.provider
+                        : "Unconfigured"}
+                    </span>
+                  </div>
+                  <div className="admin-service-row">
+                    <span>
+                      <b>Scholarly & DOIs</b>
+                      <br />
+                      <small>
+                        Crossref & OpenAlex public APIs · Scopus{" "}
+                        {data.services.aiInk.scholarly.scopusConfigured
+                          ? "configured"
+                          : data.services.aiInk.scholarly.scopusKeyPresent
+                            ? "key present (needs commercial flag)"
+                            : "not configured"}
+                      </small>
+                    </span>
+                    <span className="admin-status-chip">
+                      {data.services.aiInk.scholarly.scopusConfigured
+                        ? "Crossref + Scopus"
+                        : "Crossref + OpenAlex"}
+                    </span>
+                  </div>
+                  <div className="admin-service-row">
+                    <span>
+                      <b>Forensic PDF export</b>
+                      <br />
+                      <small>{data.services.aiInk.pdfExport.engine}</small>
+                    </span>
+                    <span className="admin-status-chip">
+                      {data.services.aiInk.pdfExport.ready
+                        ? "Ready"
+                        : "Missing fonts"}
+                    </span>
+                  </div>
+                  <div className="admin-service-row">
+                    <span>Active AI Ink batch jobs</span>
+                    <strong>{data.services.aiInk.activeBatches ?? 0}</strong>
+                  </div>
+                </section>
+              )}
             </div>
           )}
           {data.services?.gateways && (

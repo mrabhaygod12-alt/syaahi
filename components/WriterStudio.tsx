@@ -35,6 +35,32 @@ import WriterReview from "./writer/WriterReview";
 import { DEFAULT_WRITER_VIEW, type WriterView } from "./writer/workspace-view";
 import WriterRuler from "./writer/WriterRuler";
 import "./writer/editor-workspace.css";
+type WriterInkResult = {
+  id: string;
+  aiScore: number | null;
+  aiBand: string;
+  similarity: number;
+  matchedWords: number;
+  citationIssues: number;
+  uncitedClaims: number;
+  integrityFlags: number;
+  creditsCharged?: number;
+  checkedAt: string;
+};
+
+function formatWriterInkBand(band: string) {
+  switch (band) {
+    case "human-likely":
+      return "Human-likely";
+    case "uncertain":
+      return "Uncertain";
+    case "ai-likely":
+      return "AI-likely";
+    default:
+      return "Insufficient";
+  }
+}
+
 function StudioContent() {
   const [active, setActive] = useState<Story | null>(null),
     [title, setTitle] = useState(""),
@@ -53,6 +79,11 @@ function StudioContent() {
     [loaded, setLoaded] = useState(false),
     [loadError, setLoadError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [inkOpen, setInkOpen] = useState(false);
+  const [inkBusy, setInkBusy] = useState(false);
+  const [inkError, setInkError] = useState("");
+  const [inkNeedsUpgrade, setInkNeedsUpgrade] = useState(false);
+  const [inkResult, setInkResult] = useState<WriterInkResult | null>(null);
   const [pageWidth, setPageWidth] = useState(760);
   const [message, setMessage] = useState(""),
     [saveError, setSaveError] = useState(false),
@@ -82,11 +113,16 @@ function StudioContent() {
     setMessage("Changes pending save.");
   }
   function setView(value: Partial<WriterView>) {
+    if (value.navigation) {
+      setReviewOpen(false);
+      setInkOpen(false);
+    }
     updateView((current) => ({ ...current, ...value }));
   }
   function openPreview() {
     setPreview(true);
     setReviewOpen(false);
+    setInkOpen(false);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   const editor = useEditor({
@@ -447,6 +483,91 @@ function StudioContent() {
     anchor.click();
     URL.revokeObjectURL(url);
   }
+  async function runAiInkCheck() {
+    if (!loaded || inkBusy) return;
+    setPreview(false);
+    setReviewOpen(false);
+    setView({ navigation: false });
+    setInkOpen(true);
+    const currentDoc = normalizeDocument(editor?.getJSON() || document);
+    const draftText = documentText(currentDoc).trim();
+    if (draftText.length < 200) {
+      setInkNeedsUpgrade(false);
+      setInkError(
+        `Write at least 200 characters before running an AI Ink check (${draftText.length}/200).`,
+      );
+      return;
+    }
+    setInkBusy(true);
+    setInkError("");
+    setInkNeedsUpgrade(false);
+    try {
+      const { response, data } = await requestJson("/api/ink", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "analyse",
+          title: title.trim() || "Untitled story",
+          text: draftText.slice(0, 120000),
+          dialect: "auto",
+          allowResearch: false,
+          verifyScholarly: false,
+        }),
+      });
+      if (response.status === 401) {
+        setInkError("Please sign in to run an AI Ink integrity check.");
+        return;
+      }
+      if (response.status === 402) {
+        setInkNeedsUpgrade(true);
+        setInkError(
+          data.error ||
+            "AI Ink requires an active plan, a purchased pack, or at least 2 credits.",
+        );
+        return;
+      }
+      if (!response.ok || !data?.report?.id) {
+        throw new Error(data.error || "AI Ink check could not be completed.");
+      }
+      const report = data.report;
+      const summary = data.summary;
+      setInkResult({
+        id: String(report.id),
+        aiScore:
+          typeof report?.ai?.overallScore === "number"
+            ? Math.round(report.ai.overallScore)
+            : typeof summary?.aiScore === "number"
+              ? Math.round(summary.aiScore)
+              : null,
+        aiBand: String(report?.ai?.band || summary?.aiBand || "insufficient"),
+        similarity:
+          typeof summary?.matched === "number"
+            ? summary.matched
+            : Math.round((report?.match?.coverage ?? 0) * 100),
+        matchedWords: Number(report?.match?.matchedWords ?? 0),
+        citationIssues: Array.isArray(report?.citations?.issues)
+          ? report.citations.issues.length
+          : 0,
+        uncitedClaims: Array.isArray(report?.citations?.uncited)
+          ? report.citations.uncited.length
+          : 0,
+        integrityFlags: Array.isArray(report?.integrity?.flags)
+          ? report.integrity.flags.length
+          : Number(summary?.integrityFlags ?? 0),
+        creditsCharged:
+          typeof data.creditsCharged === "number"
+            ? data.creditsCharged
+            : undefined,
+        checkedAt: new Date().toISOString(),
+      });
+    } catch (e) {
+      setInkError(
+        e instanceof Error ? e.message : "AI Ink check could not be completed.",
+      );
+    } finally {
+      setInkBusy(false);
+    }
+  }
   const words = documentText(document)
     .trim()
     .split(/\s+/)
@@ -517,6 +638,15 @@ function StudioContent() {
             Save draft
           </button>
           <button
+            type="button"
+            className="writer-text-button"
+            disabled={!loaded || inkBusy}
+            aria-pressed={inkOpen}
+            onClick={() => void runAiInkCheck()}
+          >
+            {inkBusy ? "Checking AI Ink…" : "Run AI Ink Integrity Check"}
+          </button>
+          <button
             className="writer-text-button"
             disabled={!active || locked || busy || dirty || submitting}
             onClick={() => setDialog("discovery")}
@@ -567,6 +697,7 @@ function StudioContent() {
               setView={setView}
               review={() => {
                 setReviewOpen(!reviewOpen);
+                setInkOpen(false);
                 setView({ navigation: false });
               }}
             />
@@ -596,7 +727,7 @@ function StudioContent() {
         />
       )}
       <div
-        className={`writer-document-workspace${!preview && (view.navigation || reviewOpen) ? " with-inspector" : ""}`}
+        className={`writer-document-workspace${!preview && (view.navigation || reviewOpen || inkOpen) ? " with-inspector" : ""}`}
       >
         {!preview && view.navigation && (
           <aside className="writer-inspector" aria-label="Document navigation">
@@ -649,6 +780,121 @@ function StudioContent() {
             editor={editor}
             close={() => setReviewOpen(false)}
           />
+        )}
+        {!preview && inkOpen && (
+          <aside
+            className="writer-inspector"
+            aria-label="AI Ink integrity check"
+          >
+            <div className="writer-inspector-heading">
+              <div>
+                <span className="writer-kicker">AI INK 3.0</span>
+                <h2>Integrity check</h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close AI Ink panel"
+                onClick={() => setInkOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <p className="writer-fine-print">
+              Scan your draft across workspaces for AI authorship signals,
+              similarity, citation completeness, and character integrity before
+              submitting for editorial review.
+            </p>
+            <button
+              type="button"
+              disabled={!loaded || inkBusy}
+              onClick={() => void runAiInkCheck()}
+              style={{
+                background: "var(--w-green)",
+                color: "#fff",
+                borderRadius: 6,
+                padding: "10px 14px",
+                width: "100%",
+                textAlign: "center",
+                fontWeight: 600,
+                cursor: !loaded || inkBusy ? "wait" : "pointer",
+                marginBottom: 12,
+              }}
+            >
+              {inkBusy
+                ? "Running AI Ink check…"
+                : inkResult
+                  ? "Re-run AI Ink Check"
+                  : "Run AI Ink Integrity Check"}
+            </button>
+            {inkError && (
+              <div role="alert" style={{ marginBottom: 12 }}>
+                <p
+                  className="writer-fine-print"
+                  style={{ color: "#9a3e32", margin: "0 0 8px" }}
+                >
+                  {inkError}
+                </p>
+                {inkNeedsUpgrade && (
+                  <a className="btn light" href="/pricing">
+                    View plans & credits ↗
+                  </a>
+                )}
+              </div>
+            )}
+            {inkResult && (
+              <>
+                <div className="writer-review-counts">
+                  <span>
+                    <strong>
+                      {inkResult.aiScore !== null
+                        ? `${inkResult.aiScore}%`
+                        : "N/A"}
+                    </strong>
+                    AI ({formatWriterInkBand(inkResult.aiBand)})
+                  </span>
+                  <span>
+                    <strong>{inkResult.similarity}%</strong>
+                    Similarity ({inkResult.matchedWords}w)
+                  </span>
+                  <span>
+                    <strong>
+                      {inkResult.citationIssues + inkResult.uncitedClaims}
+                    </strong>
+                    Citation notices
+                  </span>
+                  <span>
+                    <strong>{inkResult.integrityFlags}</strong>
+                    Integrity flags
+                  </span>
+                </div>
+                <div
+                  style={{
+                    display: "grid",
+                    gap: 8,
+                    marginTop: 14,
+                    marginBottom: 12,
+                  }}
+                >
+                  <a
+                    className="btn light"
+                    href={`/ink/report/${encodeURIComponent(inkResult.id)}`}
+                  >
+                    Open full AI Ink report ↗
+                  </a>
+                  <a className="btn light" href="/ink">
+                    Open AI Ink Studio
+                  </a>
+                </div>
+                <p className="writer-fine-print">
+                  Checked {new Date(inkResult.checkedAt).toLocaleTimeString()}
+                  {inkResult.creditsCharged
+                    ? ` · ${inkResult.creditsCharged} credits used`
+                    : ""}
+                  . Advisory forensic signals only.
+                </p>
+              </>
+            )}
+          </aside>
         )}
         <article
           className={`writer-canvas article-design${view.grid && !preview ? " show-grid" : ""} theme-${normalizeDesign(document.attrs).theme} border-${normalizeDesign(document.attrs).pageBorder}`}
@@ -973,6 +1219,79 @@ function StudioContent() {
                 images stay private until an editor approves them. After
                 submission, editing is paused during review.
               </p>
+              <div
+                style={{
+                  padding: "12px 14px",
+                  border: "1px solid var(--w-line)",
+                  borderRadius: 8,
+                  marginBottom: 14,
+                  display: "grid",
+                  gap: 8,
+                }}
+              >
+                <span className="writer-kicker">PRE-SUBMISSION AI INK CHECK</span>
+                {inkResult ? (
+                  <>
+                    <p className="writer-fine-print" style={{ margin: 0 }}>
+                      Last scan:{" "}
+                      <strong>
+                        {inkResult.aiScore !== null
+                          ? `${inkResult.aiScore}% AI`
+                          : "N/A"}{" "}
+                        ({formatWriterInkBand(inkResult.aiBand)})
+                      </strong>{" "}
+                      · <strong>{inkResult.similarity}% similarity</strong> ·{" "}
+                      {inkResult.integrityFlags} integrity flag
+                      {inkResult.integrityFlags === 1 ? "" : "s"}.
+                    </p>
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                      <a
+                        className="btn light"
+                        href={`/ink/report/${encodeURIComponent(inkResult.id)}`}
+                      >
+                        Open AI Ink report ↗
+                      </a>
+                      <button
+                        type="button"
+                        className="btn light"
+                        disabled={inkBusy}
+                        onClick={() => {
+                          setDialog(null);
+                          void runAiInkCheck();
+                        }}
+                      >
+                        Re-run check
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <p className="writer-fine-print" style={{ margin: 0 }}>
+                      Optional: run an AI Ink originality, AI signal, and
+                      citation scan before submitting.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn light"
+                      disabled={inkBusy}
+                      onClick={() => {
+                        setDialog(null);
+                        void runAiInkCheck();
+                      }}
+                    >
+                      Run AI Ink Integrity Check
+                    </button>
+                  </div>
+                )}
+              </div>
               <label>
                 Publish after review
                 <input

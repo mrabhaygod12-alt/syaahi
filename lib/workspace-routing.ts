@@ -3,9 +3,12 @@ export const workspaceHome = (workspace: Workspace) =>
   workspace === "writer" ? "/writer/welcome" : "/dashboard";
 export const publishingPath = (path: string) =>
   /^\/(writing|community|creators|guides)(\/|$)/.test(path);
+export const inkPath = (path: string) => /^\/(ink|ai-ink)(\/|$)/.test(path);
+// AI Ink (/ink*) is intentionally cross-workspace (accessible to both student
+// and writer accounts), while /assignment* remains scoped to student accounts.
 export const studentPath = (path: string) =>
   !/^\/presentations\/(shared|audience)(\/|\?|$)/.test(path) &&
-  /^\/(dashboard|generate|lesson|presentations|interview|refer)(\/|$)/.test(
+  /^\/(dashboard|generate|lesson|presentations|assignment|interview|refer)(\/|$)/.test(
     path,
   );
 export const workspaceScopedPath = (path: string) =>

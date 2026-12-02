@@ -4,11 +4,13 @@ import {
   Plus,
   Library,
   CalendarDays,
-  Files,
   Sparkles,
   GraduationCap,
   PenLine,
   ArrowRight,
+  ShieldCheck,
+  Layers,
+  BarChart3,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useAccount } from "./WorkspaceProvider";
@@ -226,11 +228,18 @@ export default function StudentDashboard() {
             );
           })}
           <a href="/ink" className="hub-primary-ink">
-            <Files size={18} aria-hidden="true" /> AI Ink
+            <ShieldCheck size={18} aria-hidden="true" /> Scan Studio
+          </a>
+          <a href="/ink/batch">
+            <Layers size={18} aria-hidden="true" /> Batch Queue
+          </a>
+          <a href="/ink/benchmarks">
+            <BarChart3 size={18} aria-hidden="true" /> Benchmarks
           </a>
           <details className="hub-tools-menu">
             <summary>More tools</summary>
             <a href="/presentations">Presentation studio</a>
+            <a href="/ink/sources">AI Ink sources</a>
             <a href="/blog">Study blog</a>
             <button onClick={() => setTab("sources")}>Sources</button>
             <button onClick={() => setTab("wallet")}>Credits</button>
@@ -452,6 +461,122 @@ export default function StudentDashboard() {
                   </span>
                   <ArrowRight className="hub-assignment-arrow" size={18} />
                 </a>
+
+                <section
+                  className="hub-panel"
+                  aria-label="AI Ink 3.0 quick actions"
+                  style={{ marginBottom: 22 }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-end",
+                      gap: 12,
+                      flexWrap: "wrap",
+                      marginBottom: 14,
+                    }}
+                  >
+                    <div>
+                      <p className="eyebrow">AI INK 3.0 · FORENSIC CHECKS</p>
+                      <h2 style={{ margin: "6px 0 0" }}>
+                        Check authorship, originality & citations.
+                      </h2>
+                    </div>
+                    <a href="/ai-ink" style={{ fontSize: 13 }}>
+                      How AI Ink 3.0 works →
+                    </a>
+                  </div>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+                      gap: 12,
+                    }}
+                  >
+                    <a
+                      href="/ink"
+                      style={{
+                        display: "grid",
+                        gap: 6,
+                        padding: 16,
+                        border: "1px solid #d5e0d4",
+                        borderRadius: 12,
+                        background: "#f4f8f2",
+                        textDecoration: "none",
+                        color: "inherit",
+                      }}
+                    >
+                      <strong
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                          fontSize: 15,
+                        }}
+                      >
+                        <ShieldCheck size={16} aria-hidden="true" /> Scan Studio
+                      </strong>
+                      <small style={{ color: "#5a6b64", lineHeight: 1.45 }}>
+                        7-signal AI authorship heatmap, similarity, DOIs & QR PDFs (/ink)
+                      </small>
+                    </a>
+                    <a
+                      href="/ink/batch"
+                      style={{
+                        display: "grid",
+                        gap: 6,
+                        padding: 16,
+                        border: "1px solid #dce5d4",
+                        borderRadius: 12,
+                        background: "#f7f9f4",
+                        textDecoration: "none",
+                        color: "inherit",
+                      }}
+                    >
+                      <strong
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                          fontSize: 15,
+                        }}
+                      >
+                        <Layers size={16} aria-hidden="true" /> Batch Queue
+                      </strong>
+                      <small style={{ color: "#5a6b64", lineHeight: 1.45 }}>
+                        Scan up to 20 drafts together with cohort overlap checks (/ink/batch)
+                      </small>
+                    </a>
+                    <a
+                      href="/ink/benchmarks"
+                      style={{
+                        display: "grid",
+                        gap: 6,
+                        padding: 16,
+                        border: "1px solid #dce5d4",
+                        borderRadius: 12,
+                        background: "#f7f9f4",
+                        textDecoration: "none",
+                        color: "inherit",
+                      }}
+                    >
+                      <strong
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                          fontSize: 15,
+                        }}
+                      >
+                        <BarChart3 size={16} aria-hidden="true" /> Benchmarks
+                      </strong>
+                      <small style={{ color: "#5a6b64", lineHeight: 1.45 }}>
+                        Calibration, ESL/Hinglish fairness & robustness (/ink/benchmarks)
+                      </small>
+                    </a>
+                  </div>
+                </section>
 
                 <div className="hub-split">
                   <section className="hub-panel">
@@ -808,22 +933,38 @@ export default function StudentDashboard() {
                   Extracted PDFs are private. Deleting a source stops file
                   retrieval; generated notes may retain quoted text until you
                   delete the lesson. Provider backups have their own retention
-                  period.
+                  period. You can also manage your dedicated comparison library
+                  in{" "}
+                  <a href="/ink/sources">AI Ink Private Sources (/ink/sources)</a>
+                  .
                 </p>
-                <button
-                  className="btn light"
-                  onClick={() =>
-                    void requestJson("/api/documents")
-                      .then(({ response, data }) =>
-                        response.ok
-                          ? setDocuments(data.documents)
-                          : setError(data.error),
-                      )
-                      .catch((e) => setError(e.message))
-                  }
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    marginBottom: 16,
+                  }}
                 >
-                  Load saved sources
-                </button>
+                  <button
+                    type="button"
+                    className="btn light"
+                    onClick={() =>
+                      void requestJson("/api/documents")
+                        .then(({ response, data }) =>
+                          response.ok
+                            ? setDocuments(data.documents)
+                            : setError(data.error),
+                        )
+                        .catch((e) => setError(e.message))
+                    }
+                  >
+                    Load saved sources
+                  </button>
+                  <a className="btn dark" href="/ink/sources">
+                    Manage AI Ink sources ↗
+                  </a>
+                </div>
                 {documents.map((d) => (
                   <article className="hub-source" key={d.id}>
                     <h3>{d.name}</h3>

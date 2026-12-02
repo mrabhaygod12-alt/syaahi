@@ -50,6 +50,19 @@ export function clientIp(req: Request): string {
   return valid(chain[chain.length - hops]) || "unknown";
 }
 
+function sessionToken(req: Request): string {
+  const bearer = (req.headers.get("authorization") || "").trim();
+  const match = /^Bearer\s+(.+)$/i.exec(bearer);
+  if (match && match[1].length <= 128) return match[1];
+  const cookie = req.headers
+    .get("cookie")
+    ?.split(";")
+    .map((x) => x.trim())
+    .find((x) => x.startsWith("syaahi-session="))
+    ?.slice("syaahi-session=".length);
+  return cookie && cookie.length <= 128 ? cookie : "";
+}
+
 /** 429 response when over limit. Returns null when allowed. */
 export async function rateLimit(
   req: Request,
@@ -57,10 +70,8 @@ export async function rateLimit(
   limit: number,
   windowMs: number,
 ): Promise<NextResponse | null> {
-  const token = req.headers
-    .get("cookie")
-    ?.match(/(?:^|;\s*)syaahi-session=([a-f0-9]{64})(?:;|$)/)?.[1];
-  // A caller can invent or rotate cookie values. Only a verified session may
+  const token = sessionToken(req);
+  // A caller can invent or rotate token values. Only a verified session may
   // select an account bucket; anonymous callers always share their IP bucket.
   const user =
     token && !["auth", "oauth", "public-share"].includes(route)

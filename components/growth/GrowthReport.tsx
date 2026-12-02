@@ -58,16 +58,19 @@ export default function GrowthReport() {
           <p>{report.scope}</p>
           <div className="admin-stat-grid admin-growth-grid">
             {[
-              "visitors",
-              "signup",
-              "firstNote",
-              "quiz",
-              "flashcards",
-              "paid",
-              "referralShares",
-            ].map((key) => (
+              ["visitors", "Visitors"],
+              ["signup", "Signup"],
+              ["firstNote", "First note"],
+              ["quiz", "Quiz"],
+              ["flashcards", "Flashcards"],
+              ["inkScans", "AI Ink scans"],
+              ["inkBatches", "AI Ink batches"],
+              ["assignmentsCreated", "Assignments created"],
+              ["paid", "Paid"],
+              ["referralShares", "Referral shares"],
+            ].map(([key, label]) => (
               <article className="admin-panel" key={key}>
-                <span>{key.replace(/([A-Z])/g, " $1")}</span>
+                <span>{label}</span>
                 <strong>{Number(report[key] || 0).toLocaleString()}</strong>
                 <small>Recorded events</small>
               </article>

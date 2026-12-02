@@ -1,26 +1,41 @@
 "use client";
-import { createContext, useContext, useEffect, useState } from "react";
+
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { requestJson } from "./client";
-import { InkPaperArt } from "./InkUI";
 import { ArrowRight, Check, ShieldCheck } from "lucide-react";
+import { checkInkAccess } from "./client";
+import { InkPaperArt } from "./InkUI";
+import { useAccount } from "@/components/WorkspaceProvider";
+
 const InkSearchContext = createContext(false);
 export const useInkSearch = () => useContext(InkSearchContext);
+
+function isPublicInkRoute(pathname: string): boolean {
+  return (
+    pathname === "/ink/how-it-works" ||
+    pathname === "/ink/benchmarks" ||
+    pathname === "/ink/verify" ||
+    pathname.startsWith("/ink/verify/")
+  );
+}
+
 export default function InkAccess({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() || "/ink";
+  const publicRoute = isPublicInkRoute(pathname);
+  const { user } = useAccount();
+  const isWriter = user?.workspace === "writer";
+
   const [state, setState] = useState<
     "loading" | "ready" | "login" | "plan" | "error"
   >("loading");
   const [message, setMessage] = useState("");
   const [searchConfigured, setSearchConfigured] = useState(false);
-  const pathname = usePathname();
-  async function load() {
+
+  const load = useCallback(async () => {
     setState("loading");
     try {
-      const { data } = await requestJson<{
-        entitled: boolean;
-        searchConfigured?: boolean;
-      }>("/api/ink?access=1");
+      const data = await checkInkAccess();
       setState(data.entitled ? "ready" : "plan");
       setSearchConfigured(data.searchConfigured === true);
     } catch (error) {
@@ -31,23 +46,30 @@ export default function InkAccess({ children }: { children: React.ReactNode }) {
         (error as { status?: number }).status === 401 ? "login" : "error",
       );
     }
-  }
-  useEffect(() => {
-    void load();
   }, []);
-  if (pathname === "/ink/how-it-works") return <>{children}</>;
-  if (state === "ready")
+
+  useEffect(() => {
+    if (publicRoute) return;
+    void load();
+  }, [publicRoute, load]);
+
+  if (publicRoute) return <>{children}</>;
+
+  if (state === "ready") {
     return (
       <InkSearchContext.Provider value={searchConfigured}>
         {children}
       </InkSearchContext.Provider>
     );
+  }
+
   return (
-    <main className="ink-page">
+    <section className="ink-page" aria-label="AI Ink access">
       <div className="ink-access-layout" aria-live="polite" data-ink-reveal>
         <div>
           <p className="ink-kicker">
-            <ShieldCheck size={14} /> YOUR DOCUMENT STUDIO
+            <ShieldCheck size={14} aria-hidden="true" /> CROSS-WORKSPACE DOCUMENT
+            STUDIO
           </p>
           <h1>
             {state === "loading"
@@ -55,60 +77,90 @@ export default function InkAccess({ children }: { children: React.ReactNode }) {
               : state === "login"
                 ? "Your next draft starts here."
                 : state === "plan"
-                  ? "A little closer to your best work."
+                  ? "Unlock AI Ink for your workspace."
                   : "Let’s reconnect your desk."}
           </h1>
           <p>
             {state === "loading"
-              ? "Checking your student access."
+              ? "Checking your workspace access and scan entitlement."
               : state === "plan"
-                ? "Document checking and evidence reports are included with a purchased student pack or active paid subscription."
+                ? "AI Ink works across both student and writer workspaces. Unlock checks with wallet credits, a purchased pack, or an active subscription."
                 : state === "login"
-                  ? "Upload a document. Review the evidence. Make the next version clearer."
+                  ? "Upload a document, inspect calibrated AI authorship and source evidence, and export a private forensic dossier."
                   : message}
           </p>
-          {state === "login" && (
-            <Link
-              className="ink-btn"
-              href={`/login?next=${encodeURIComponent(pathname)}`}
-            >
-              Sign in <ArrowRight size={16} />
-            </Link>
-          )}
-          {state === "plan" && (
-            <Link className="ink-btn" href="/pricing">
-              View student plans
-            </Link>
-          )}
-          {state === "error" && (
-            <button className="ink-btn" onClick={load}>
-              Retry access check
-            </button>
-          )}
+
+          <div className="ink-chip-row" style={{ marginTop: 20 }}>
+            {state === "login" && (
+              <Link
+                className="ink-btn"
+                href={`/login?next=${encodeURIComponent(pathname)}`}
+              >
+                Sign in <ArrowRight size={16} />
+              </Link>
+            )}
+            {state === "plan" && (
+              <>
+                <Link className="ink-btn" href="/pricing">
+                  {isWriter ? "View plans & credits" : "View student plans"}
+                </Link>
+                <Link className="ink-btn ink-btn--ghost" href="/dashboard">
+                  Open dashboard
+                </Link>
+              </>
+            )}
+            {state === "error" && (
+              <button
+                type="button"
+                className="ink-btn"
+                onClick={() => void load()}
+              >
+                Retry access check
+              </button>
+            )}
+          </div>
+
           <div className="ink-access-features">
             <span>
-              <Check size={13} /> PDF and DOCX
+              <Check size={13} aria-hidden="true" /> AI authorship &amp;
+              stylometry
             </span>
             <span>
-              <Check size={13} /> Private reports
+              <Check size={13} aria-hidden="true" /> PDF, DOCX &amp; TXT
             </span>
             <span>
-              <Check size={13} /> Source evidence
+              <Check size={13} aria-hidden="true" /> Batch queue &amp; PDF
+              dossiers
             </span>
           </div>
+
           {state === "plan" && (
             <p className="ink-small-print">
-              Free signup credits don’t unlock AI Ink.
+              Available with wallet credits, a one-time pack, or an active
+              subscription across student and writer accounts.{" "}
+              <Link href="/ink/benchmarks">View public benchmarks</Link>
             </p>
           )}
-          <p className="ink-note" style={{ marginTop: 24 }}>
-            <Link href="/dashboard">Back to student workspace</Link>
+
+          <p className="ink-note" style={{ marginTop: 20 }}>
+            <Link href={isWriter ? "/writer/welcome" : "/dashboard"}>
+              {isWriter
+                ? "Back to writer workspace"
+                : "Back to student workspace"}
+            </Link>
+            {isWriter && (
+              <>
+                {" · "}
+                <Link href="/dashboard">Student dashboard</Link>
+              </>
+            )}
           </p>
         </div>
+
         <div className="ink-access-art">
           <InkPaperArt scanning={state === "loading"} />
         </div>
       </div>
-    </main>
+    </section>
   );
 }

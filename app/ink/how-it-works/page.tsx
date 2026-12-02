@@ -1,38 +1,52 @@
 import Link from "next/link";
-import { ArrowRight, FileText, Link2, PenLine, Quote } from "lucide-react";
+import {
+  ArrowRight,
+  BarChart3,
+  FileText,
+  Layers,
+  Link2,
+  Quote,
+  ShieldCheck,
+} from "lucide-react";
+
 export default function HowItWorks() {
   return (
-    <main className="ink-page">
+    <div className="ink-page">
       <div className="ink-lead" data-ink-reveal>
-        <p className="ink-kicker">THE METHOD</p>
+        <p className="ink-kicker">THE METHODOLOGY</p>
         <h1>
-          Evidence you can
+          Forensic evidence you can
           <br />
-          actually read.
+          actually inspect.
         </h1>
-        <p>One document. Clear findings. A better next draft.</p>
+        <p>
+          Multi-signal AI authorship calibration, exact and paraphrased source
+          overlap, citation auditing, and adversarial text integrity in one
+          transparent dossier.
+        </p>
       </div>
+
       <div className="ink-method-grid" data-ink-reveal>
         {[
           {
             Icon: FileText,
-            title: "01. Bring your document",
-            body: "Upload a searchable PDF or DOCX, or paste text. Work with 200–120,000 characters per check.",
+            title: "01. Extract & segment",
+            body: "Upload searchable PDF or DOCX (up to 10 MB), or TXT, Markdown, and LaTeX (up to 500 KB), or run up to 20 files at once in Batch Queue. Text is normalized into paragraph and sentence offsets.",
+          },
+          {
+            Icon: BarChart3,
+            title: "02. Multi-signal AI ensemble",
+            body: "Combines local deterministic Perplexity & Burstiness (conditional zlib cross-entropy + Markov surprisal), 36+ feature Computational Stylometry with ESL/Hinglish dialect priors, optional LLM Forensic Critic, and optional external neural detectors (Binoculars, Fast-DetectGPT, DeBERTa).",
           },
           {
             Icon: Link2,
-            title: "02. Compare your sources",
-            body: "Add references from your library or paste a source. Opt-in research discovery sends selected excerpts to OpenAlex and Crossref to compare available abstracts. Web search uses the configured search provider. You can also import permitted public article text into your private index.",
+            title: "03. Match exact & paraphrased sources",
+            body: "Compares drafts against your private 20-source index, uploaded study PDFs, saved lessons, optional web search, and opt-in OpenAlex/Crossref research abstracts using both 8-word shingling and skip-bigram/IDF paraphrase detection.",
           },
           {
             Icon: Quote,
-            title: "03. Read the evidence",
-            body: "Review matched passages beside their sources, check citation markers and inspect each source’s comparison scope.",
-          },
-          {
-            Icon: PenLine,
-            title: "04. Export the report",
-            body: "Download a private PDF with numbered sources, evidence excerpts, document facts, coverage and the selected similarity filters.",
+            title: "04. Export & verify",
+            body: "Inspect interactive sentence heatmaps and trigger tokens, export a QR-verified forensic PDF dossier, compare drafts side by side, or publish a revocable SHA-256 verification link.",
           },
         ].map(({ Icon, title, body }) => (
           <section className="ink-method-card" key={title}>
@@ -42,48 +56,40 @@ export default function HowItWorks() {
           </section>
         ))}
       </div>
+
       <section
         className="ink-method-details"
-        aria-label="Coverage and privacy"
+        aria-label="Methodology, calibration and privacy"
         data-ink-reveal
       >
         {[
           {
-            title: "What does similarity measure?",
-            body: "The share of your draft’s words in matching runs of at least twelve words, against the sources actually compared. Shared keywords alone do not count. Duplicate sources cannot inflate the total. Similarity can include legitimate quotations; it is not a plagiarism verdict.",
+            title: "How does AI Ink 3.0 detect AI-assisted writing?",
+            body: "Every report runs a multi-signal ensemble and reports exactly which tier executed. Locally, AI Ink runs conditional compression perplexity & burstiness, 36-feature computational stylometry (function-word distributions, MTLD, Yule’s K, morphological suffixes, punctuation entropy), and an adversarial Unicode/humanizer audit. When configured, it adds an LLM forensic rubric critic and an external Python ML service running Binoculars cross-perplexity, Fast-DetectGPT curvature, and sequence classifiers. Every score includes a 95% confidence interval and per-sentence causal reasons.",
           },
           {
-            title: "Is this an AI detector?",
-            body: "No calibrated AI-authorship detector is connected. Text-integrity flags identify observable Unicode properties such as invisible characters, direction controls and mixed Latin/Cyrillic words. These can have legitimate causes and do not prove authorship or misconduct. Figures and graphs are not assessed for AI origin.",
+            title: "How do you prevent false positives on ESL and Hinglish writers?",
+            body: "Naive detectors often penalize formal transition phrases common in academic ESL writing or code-switched Hinglish. AI Ink detects dialect profiles (Academic, General, Non-native/ESL, Hindi/Hinglish, Technical), removes substring-matching bugs via strict word-boundary patterns, applies dialect fairness normalization, and publishes subgroup false-positive rates openly on our Benchmarks portal.",
           },
           {
-            title: "Which sources are covered?",
-            body: "Your supplied sources, matching candidates from your private index, and retrieved web pages when search is configured. Up to twenty indexed sources are stored per account, with at most ten candidates per scan budget. Turnitin, iThenticate and paywalled full-text corpora are not integrated. With no comparison sources, overlap is unmeasured rather than certified clear.",
+            title: "What does source similarity and paraphrase matching measure?",
+            body: "Exact similarity measures the share of eligible words inside contiguous 12+ word matches against the sources actually compared—never double-counting overlapping sources. Separately, our paraphrase engine compares sentences via skip-bigrams, 4-gram Jaccard, and weighted IDF similarity to surface rewritten or mosaic passages without inflating exact-match coverage.",
           },
           {
-            title: "What is shared-phrasing review?",
-            body: "A bounded three-word-overlap check finds some sentences with wording changes in compared sources. These candidates do not contribute to exact similarity. It is a lexical review, not comprehensive semantic or translated-plagiarism detection. The report shows when review limits were reached.",
+            title: "What adversarial evasion checks run automatically?",
+            body: "AI Ink scans for Cyrillic, Greek, and Mathematical Alphanumeric homoglyphs inside Latin words, zero-width characters (excluding legitimate Indic joiners), bidirectional control overrides, punctuation jitter, and synonym-swap humanizer signatures.",
           },
           {
-            title: "What do reference checks verify?",
-            body: "Supported numbered and author–year citations are linked to the recognized reference list. Missing links, unused entries and duplicates need manual review. Opt-in Crossref verification sends up to eight DOI identifiers, not your paper. Registry metadata does not prove that a source supports a claim. Scopus status requires an operator-configured API key and licensed commercial access.",
+            title: "Which sources and citation checks are included?",
+            body: "Comparisons draw from your private source index (up to 20 sources, 60k chars each), owned library PDFs, saved Syaahii lessons, pasted reference text, optional web search, and opt-in OpenAlex/Crossref abstracts. Citation auditing links numbered and author–year citations, flags uncited empirical claims, and optionally verifies up to 8 DOIs via Crossref (and Scopus when configured). Turnitin and paywalled full-text publisher repositories are not integrated.",
           },
           {
-            title: "Can I adjust similarity filters?",
-            body: "You can exclude recognized bibliography sections, paired quotations, individual matching sources and short matching runs. The view recalculates without altering the original report; reset restores the evidence. Removing private index sources does not erase excerpts in existing reports.",
+            title: "How do Batch Queue, Report Compare, and Share Verification work?",
+            body: "Batch Queue processes up to 20 documents concurrently and computes cohort KPIs and cross-submission overlaps. Reports & Compare calculates AI deltas, similarity deltas, and sentence-level passage shifts between any two snapshots. Share & Verify creates a revocable public verification URL containing the SHA-256 text hash, calibrated AI band & CI, and similarity percentage—without exposing your email or private sources.",
           },
           {
-            title: "What happens to my document?",
-            body: "Your private report stores the extracted draft and evidence excerpts until you delete it. Full comparison-source bodies are not copied into reports. Sources explicitly added to your private index retain their text and fingerprints until removed. Uploaded files are parsed for text; they are not added to a public repository. There is no AI editing service in AI Ink. Opt-in research discovery sends selected excerpts to OpenAlex and Crossref; DOI verification sends DOI identifiers to registry services. Importing a public URL contacts its website after public-address and robots checks. Database backups follow the operator’s backup policy.",
-          },
-          {
-            title: "What files can I upload?",
-            body: "Searchable PDF and DOCX up to 10 MB; UTF-8 TXT, Markdown and LaTeX up to 500 KB. Scanned PDFs need OCR first. Legacy .doc and password-protected files are not supported. Text is extracted, not rendered as the original page layout.",
-          },
-          {
-            title:
-              "Are Google Scholar, ScienceDirect and AI image checks included?",
-            body: "Google Scholar is a manual lookup only. Licensed ScienceDirect full-text access and AI-text/image detectors are not connected. Scopus DOI metadata is separate from text similarity. A report states which sources were actually compared; abstracts, snippets and metadata are never described as full-paper checks. Figures, graphs and image origins remain unassessed.",
+            title: "What are the system’s limits and privacy guarantees?",
+            body: "Submissions are private to your account across both Student and Writer workspaces and are never added to a shared student repository. Scanned PDFs require OCR beforehand, and embedded figures/images are not assessed for AI generation. AI authorship and similarity scores are forensic evidence for human review—not automated misconduct verdicts.",
           },
         ].map((item) => (
           <details key={item.title}>
@@ -92,14 +98,25 @@ export default function HowItWorks() {
           </details>
         ))}
       </section>
-      <div className="ink-dialog-actions">
+
+      <div className="ink-dialog-actions" style={{ marginTop: 28 }}>
         <p className="ink-small-print">
-          Included with a purchased student pack or active paid subscription.
+          <ShieldCheck size={14} style={{ verticalAlign: "-2px" }} />{" "}
+          Available across Student and Writer workspaces via wallet credits, a
+          purchased pack, or an active subscription.
         </p>
-        <Link className="ink-btn" href="/ink">
-          Open document check <ArrowRight size={16} />
-        </Link>
+        <div className="ink-chip-row">
+          <Link className="ink-btn ink-btn--ghost" href="/ink/benchmarks">
+            View Benchmarks
+          </Link>
+          <Link className="ink-btn ink-btn--ghost" href="/ink/batch">
+            <Layers size={15} /> Batch Queue
+          </Link>
+          <Link className="ink-btn" href="/ink">
+            Open Scan Studio <ArrowRight size={16} />
+          </Link>
+        </div>
       </div>
-    </main>
+    </div>
   );
 }

@@ -2,9 +2,9 @@ import { pageMeta } from "@/lib/seo";
 import { CtaBand, PageHero } from "@/components/site";
 
 export const metadata = pageMeta({
-  title: "Learning & Writing Tools: Notes, Presentations and Articles",
+  title: "Learning & Writing Tools: Notes, Assignments, AI Ink and Presentations",
   description:
-    "Explore Syaahi tools for students, teachers, professionals and writers: notes, editable AI presentations, recall practice, rich drafting and reviewed publication.",
+    "Explore Syaahi tools for students, teachers, professionals and writers: notes, Assignment Studio, AI Ink 3.0 originality & authorship checks, editable AI presentations, recall practice and reviewed publication.",
   path: "/features",
 });
 
@@ -93,6 +93,24 @@ const features = [
     "Choose Learn & create or Write & publish as your starting dashboard and switch between them with the same account.",
     "/writing",
   ],
+  [
+    "15",
+    "Assignment Studio",
+    "Shape your brief, verify Crossref and OpenAlex DOIs, refine the outline, and export 1–40 page handwritten-style A4 PDFs or DOCX drafts with built-in AI Ink checks.",
+    "/assignment",
+  ],
+  [
+    "16",
+    "AI Ink 3.0: Authorship & Originality",
+    "Seven-signal AI authorship ensemble calibrated for ESL and Hinglish writing, sentence heatmaps, source similarity, DOI reference audits, and QR-verified forensic PDFs.",
+    "/ai-ink",
+  ],
+  [
+    "17",
+    "AI Ink Batch Queue & Benchmarks",
+    "Scan up to 20 documents together with cross-submission overlap checks, compare report versions side by side, and inspect live calibration benchmarks.",
+    "/ink/benchmarks",
+  ],
 ] as const;
 
 export default function Features() {
@@ -134,6 +152,8 @@ export default function Features() {
       </section>
       <section className="wrap feature-safety-note">
         <div className="product-link-row">
+          <a href="/ai-ink">AI Ink 3.0 forensic studio</a>
+          <a href="/ink/benchmarks">AI Ink calibration & benchmarks</a>
           <a href="/writing/features">Writer and publishing tools</a>
           <a href="/ai-presentations">Presentation design engine</a>
           <a href="/syaahi">What is Syaahi?</a>

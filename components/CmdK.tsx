@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 interface Item {
   label: string;
   hint: string;
+  keywords?: string;
   run: () => void;
 }
 
@@ -17,7 +18,58 @@ const ROOMS = [
   { id: "source", label: "Source" },
 ];
 
-// Cmd/Ctrl+K: jump to rooms, lessons, dashboard. Power-user speed.
+const DESTINATIONS = [
+  {
+    label: "Go to Dashboard",
+    hint: "workspace",
+    href: "/dashboard",
+    keywords: "home student study",
+  },
+  {
+    label: "AI Ink",
+    hint: "integrity",
+    href: "/ink",
+    keywords: "ai ink plagiarism detector originality scan",
+  },
+  {
+    label: "Batch Scan",
+    hint: "ai ink",
+    href: "/ink/batch",
+    keywords: "ai ink batch upload queue multiple documents",
+  },
+  {
+    label: "AI Ink Reports",
+    hint: "ai ink",
+    href: "/ink/reports",
+    keywords: "ai ink history saved reports",
+  },
+  {
+    label: "Benchmarks",
+    hint: "ai ink",
+    href: "/ink/benchmarks",
+    keywords: "ai ink benchmarks evaluation calibration accuracy",
+  },
+  {
+    label: "Assignment Studio",
+    hint: "studio",
+    href: "/assignment",
+    keywords: "assignment essay paper handwritten research",
+  },
+  {
+    label: "Presentations",
+    hint: "studio",
+    href: "/presentations",
+    keywords: "presentations slides deck pptx",
+  },
+  {
+    label: "Writer Studio",
+    hint: "studio",
+    href: "/writer",
+    keywords: "writer studio stories articles publish",
+  },
+];
+
+// Cmd/Ctrl+K: jump to studios, AI Ink, rooms, lessons, dashboard. Power-user speed.
 export default function CmdK() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -69,11 +121,12 @@ export default function CmdK() {
   const items: Item[] = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const all: Item[] = [
-      {
-        label: "Go to Dashboard",
-        hint: "page",
-        run: () => router.push("/dashboard"),
-      },
+      ...DESTINATIONS.map((d) => ({
+        label: d.label,
+        hint: d.hint,
+        keywords: d.keywords,
+        run: () => router.push(d.href),
+      })),
       ...(curId
         ? ROOMS.map((r) => ({
             label: `Room: ${r.label}`,
@@ -88,9 +141,13 @@ export default function CmdK() {
       })),
     ];
     const f = needle
-      ? all.filter((x) => x.label.toLowerCase().includes(needle))
+      ? all.filter((x) =>
+          `${x.label} ${x.hint} ${x.keywords || ""}`
+            .toLowerCase()
+            .includes(needle),
+        )
       : all;
-    return f.slice(0, 12);
+    return f.slice(0, 14);
   }, [q, lessons, curId, router]);
 
   useEffect(() => setActive(0), [q]);
@@ -98,16 +155,22 @@ export default function CmdK() {
   if (!open) return null;
   return (
     <div className="cmdk-backdrop" onClick={() => setOpen(false)}>
-      <div className="cmdk" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="cmdk"
+        role="dialog"
+        aria-label="Quick navigation"
+        onClick={(e) => e.stopPropagation()}
+      >
         <input
           autoFocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Jump to room, lesson… (Esc to close)"
+          placeholder="Jump to AI Ink, studio, room, lesson… (Esc to close)"
+          aria-label="Search destinations"
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              setActive((a) => Math.min(items.length - 1, a + 1));
+              setActive((a) => Math.max(0, Math.min(items.length - 1, a + 1)));
             }
             if (e.key === "ArrowUp") {
               e.preventDefault();

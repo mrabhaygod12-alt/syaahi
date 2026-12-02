@@ -1,83 +1,167 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowLeft,
+  BarChart3,
+  CircleHelp,
   FileSearch,
   FolderOpen,
+  Layers,
+  Library,
+  Menu,
   ScanLine,
   ShieldCheck,
-  CircleHelp,
   X,
 } from "lucide-react";
+import { useAccount } from "@/components/WorkspaceProvider";
 
-const links = [
-  { href: "/ink", label: "Document check", icon: FileSearch },
-  { href: "/ink/reports", label: "My reports", icon: FolderOpen },
-  { href: "/ink/sources", label: "Source index", icon: FileSearch },
-  { href: "/ink/how-it-works", label: "How it works", icon: CircleHelp },
-];
+const NAV_LINKS = [
+  { href: "/ink", label: "Scan Studio", icon: FileSearch },
+  { href: "/ink/batch", label: "Batch Queue", icon: Layers },
+  { href: "/ink/reports", label: "Reports & Compare", icon: FolderOpen },
+  { href: "/ink/sources", label: "Private Sources", icon: Library },
+  { href: "/ink/benchmarks", label: "Accuracy & Benchmarks", icon: BarChart3 },
+  { href: "/ink/how-it-works", label: "Methodology", icon: CircleHelp },
+] as const;
+
+function isNavLinkActive(pathname: string, href: string): boolean {
+  if (href === "/ink") return pathname === "/ink";
+  if (href === "/ink/reports") {
+    return (
+      pathname === "/ink/reports" || pathname.startsWith("/ink/report/")
+    );
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function routeSectionTitle(pathname: string): string {
+  const matched = NAV_LINKS.find((item) => isNavLinkActive(pathname, item.href));
+  if (matched) return matched.label;
+  if (pathname.startsWith("/ink/verify/")) return "Report Verification";
+  return "Scan Studio";
+}
 
 export function InkNavigation() {
-  const pathname = usePathname();
+  const pathname = usePathname() || "/ink";
+  const { user } = useAccount();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const navId = useId();
+  const isWriter = user?.workspace === "writer";
+  const workspaceHref = isWriter ? "/writer/welcome" : "/dashboard";
+  const workspaceLabel = isWriter ? "Writer workspace" : "Student workspace";
+  const sectionTitle = routeSectionTitle(pathname);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
   return (
     <>
       <aside className="ink-sidebar">
-        <Link href="/ink" className="ink-mark">
-          <span className="ink-brand-icon">
-            <ScanLine size={23} />
-          </span>
-          <span>
-            <b>
-              AI Ink<span className="ink-brand-dot">.</span>
-            </b>
-            <small>BY SYAAHII</small>
-          </span>
-        </Link>
-        <p className="ink-nav-caption">RESEARCH INTEGRITY</p>
-        <nav aria-label="AI Ink">
-          {links.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={
-                (
-                  href === "/ink"
-                    ? pathname === href || pathname.startsWith("/ink/report/")
-                    : pathname.startsWith(href)
-                )
-                  ? "page"
-                  : undefined
-              }
-            >
-              <Icon size={18} />
-              <span>{label}</span>
-            </Link>
-          ))}
-        </nav>
-        <div className="ink-side-bottom">
-          <div className="ink-private-note">
-            <ShieldCheck size={20} />
-            <div>
-              <strong>Private by design</strong>
-              <small>Reports belong to you.</small>
-            </div>
-          </div>
-          <Link href="/dashboard" className="ink-workspace-link">
-            <ArrowLeft size={16} /> Student workspace
+        <div className="ink-sidebar-bar">
+          <Link href="/ink" className="ink-mark">
+            <span className="ink-brand-icon" aria-hidden="true">
+              <ScanLine size={21} />
+            </span>
+            <span>
+              <b>
+                AI Ink<span className="ink-brand-dot">.</span>
+              </b>
+              <small>BY SYAAHII</small>
+            </span>
           </Link>
+          <button
+            type="button"
+            className="ink-mobile-toggle"
+            aria-expanded={mobileOpen}
+            aria-controls={navId}
+            aria-label={
+              mobileOpen
+                ? "Close AI Ink navigation menu"
+                : "Open AI Ink navigation menu"
+            }
+            onClick={() => setMobileOpen((prev) => !prev)}
+          >
+            <span className="ink-mobile-current">{sectionTitle}</span>
+            {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </div>
+
+        {mobileOpen && (
+          <div
+            className="ink-mobile-backdrop"
+            aria-hidden="true"
+            onClick={() => setMobileOpen(false)}
+          />
+        )}
+
+        <div
+          id={navId}
+          className={`ink-nav-drawer${mobileOpen ? " is-open" : ""}`}
+        >
+          <p className="ink-nav-caption">WRITING &amp; RESEARCH FORENSICS</p>
+          <nav aria-label="AI Ink">
+            {NAV_LINKS.map(({ href, label, icon: Icon }) => {
+              const active = isNavLinkActive(pathname, href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <Icon size={18} aria-hidden="true" />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="ink-side-bottom">
+            <div className="ink-private-note">
+              <ShieldCheck size={20} aria-hidden="true" />
+              <div>
+                <strong>Private by design</strong>
+                <small>Reports belong to your account.</small>
+              </div>
+            </div>
+            <Link
+              href={workspaceHref}
+              className="ink-workspace-link"
+              onClick={() => setMobileOpen(false)}
+            >
+              <ArrowLeft size={16} aria-hidden="true" /> {workspaceLabel}
+            </Link>
+          </div>
         </div>
       </aside>
+
       <header className="ink-topbar">
-        <span>
-          <Link href="/dashboard">Student workspace</Link>{" "}
-          <span className="ink-breadcrumb-slash">/</span>{" "}
-          <strong>AI Ink</strong>
+        <span className="ink-topbar-crumbs">
+          <Link href={workspaceHref}>{workspaceLabel}</Link>
+          <span className="ink-breadcrumb-slash" aria-hidden="true">
+            /
+          </span>
+          <Link href="/ink">AI Ink</Link>
+          <span className="ink-breadcrumb-slash" aria-hidden="true">
+            /
+          </span>
+          <strong>{sectionTitle}</strong>
         </span>
         <span className="ink-top-status">
-          <span /> Document studio
+          <span aria-hidden="true" /> Forensic studio · Cross-workspace
         </span>
       </header>
     </>
@@ -188,7 +272,7 @@ export function InkPaperArt({ scanning = false }: { scanning?: boolean }) {
     >
       <div className="ink-art-page ink-art-page-back" />
       <div className="ink-art-page">
-        <span className="ink-art-label">RESEARCH PAPER</span>
+        <span className="ink-art-label">FORENSIC DOSSIER</span>
         <span className="ink-art-title" />
         <span className="ink-art-title short" />
         <div className="ink-art-lines">
@@ -197,7 +281,7 @@ export function InkPaperArt({ scanning = false }: { scanning?: boolean }) {
           ))}
         </div>
         <span className="ink-art-check">
-          <ShieldCheck size={22} />
+          <ShieldCheck size={20} />
         </span>
         {scanning && <span className="ink-scan-beam" />}
       </div>

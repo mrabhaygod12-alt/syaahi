@@ -286,7 +286,7 @@ export async function claimAssignment(
       .prepare(
         "SELECT payload FROM assignment_jobs WHERE id=? AND status IN ('queued','working','outline') AND lease_until<?",
       )
-      .get(id, Date.now(), Date.now());
+      .get(id, Date.now());
     if (!row) return null;
     const assignment = decode(row.payload);
     assignment.status = "working";

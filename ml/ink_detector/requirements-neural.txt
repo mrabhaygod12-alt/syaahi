@@ -1,0 +1,7 @@
+# Full neural GPU/CPU runtime dependencies (Binoculars, Fast-DetectGPT, RoBERTa/DeBERTa-v3)
+-r requirements.txt
+torch>=2.5.0
+transformers>=4.46.0
+accelerate>=1.0.0
+sentencepiece>=0.2.0
+datasets>=3.0.0
