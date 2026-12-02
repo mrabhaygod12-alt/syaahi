@@ -1,12 +1,12 @@
 {
-  "version": "ai-ink-3.0-measured",
-  "generatedAt": "2026-12-02T17:09:39.074Z",
+  "version": "ai-ink-3.1-score-diagnostic",
+  "generatedAt": "2026-12-02T20:48:31.292Z",
   "corpusName": "AI Ink Curated Evaluation Suite (data/ink-eval-corpus.jsonl)",
   "detectorTier": "statistical-stylometry",
   "modelVersions": {
-    "ensemble": "ai-ink-3.0",
+    "ensemble": "ai-ink-3.1",
     "perplexity": "zlib-markov-ts-v1",
-    "stylometry": "stylometry-36f-ts-v1",
+    "stylometry": "stylometry-writing-pattern-v2",
     "integrity": "unicode-integrity-v2",
     "neuralBridge": "not-evaluated-in-snapshot",
     "llmForensic": "disabled"
@@ -15,16 +15,15 @@
   "humanCount": 60,
   "aiCount": 60,
   "overall": {
-    "auroc": 0.9081,
-    "accuracy": 0.6417,
-    "f1": 0.4557,
-    "precision": 0.9474,
-    "recall": 0.3,
-    "fpr": 0.0167,
-    "tprAt1Fpr": 0.2833,
-    "tprAt5Fpr": 0.4667,
-    "ece": 0.1859,
-    "brierScore": 0.1626,
+    "auroc": 0.8911,
+    "accuracy": 0.55,
+    "f1": 0.1818,
+    "precision": 1,
+    "recall": 0.1,
+    "fpr": 0,
+    "tprAt1Fpr": 0.1667,
+    "tprAt5Fpr": 0.4333,
+    "scoreLabelGap": 0.1884,
     "threshold": 65
   },
   "reliabilityBins": [
@@ -32,80 +31,80 @@
       "binIndex": 0,
       "lower": 0,
       "upper": 0.1,
-      "avgConfidence": 0.065,
-      "empiricalAccuracy": 0,
-      "count": 4
+      "avgScore": 0.068,
+      "aiLabelShare": 0,
+      "count": 5
     },
     {
       "binIndex": 1,
       "lower": 0.1,
       "upper": 0.2,
-      "avgConfidence": 0.1504,
-      "empiricalAccuracy": 0.0417,
-      "count": 24
+      "avgScore": 0.1563,
+      "aiLabelShare": 0.1053,
+      "count": 19
     },
     {
       "binIndex": 2,
       "lower": 0.2,
       "upper": 0.3,
-      "avgConfidence": 0.2368,
-      "empiricalAccuracy": 0.1818,
+      "avgScore": 0.24,
+      "aiLabelShare": 0.1364,
       "count": 22
     },
     {
       "binIndex": 3,
       "lower": 0.3,
       "upper": 0.4,
-      "avgConfidence": 0.3493,
-      "empiricalAccuracy": 0.5333,
-      "count": 15
+      "avgScore": 0.3422,
+      "aiLabelShare": 0.3889,
+      "count": 18
     },
     {
       "binIndex": 4,
       "lower": 0.4,
       "upper": 0.5,
-      "avgConfidence": 0.4542,
-      "empiricalAccuracy": 0.7895,
-      "count": 19
+      "avgScore": 0.4614,
+      "aiLabelShare": 0.8636,
+      "count": 22
     },
     {
       "binIndex": 5,
       "lower": 0.5,
       "upper": 0.6,
-      "avgConfidence": 0.5247,
-      "empiricalAccuracy": 0.8,
-      "count": 15
+      "avgScore": 0.5295,
+      "aiLabelShare": 0.8,
+      "count": 20
     },
     {
       "binIndex": 6,
       "lower": 0.6,
       "upper": 0.7,
-      "avgConfidence": 0.6586,
-      "empiricalAccuracy": 0.8571,
-      "count": 7
+      "avgScore": 0.6282,
+      "aiLabelShare": 0.9091,
+      "count": 11
     },
     {
       "binIndex": 7,
       "lower": 0.7,
       "upper": 0.8,
-      "avgConfidence": 0.7325,
-      "empiricalAccuracy": 1,
-      "count": 12
+      "avgScore": 0.7233,
+      "aiLabelShare": 1,
+      "count": 3
     },
     {
       "binIndex": 8,
       "lower": 0.8,
       "upper": 0.9,
-      "avgConfidence": 0.815,
-      "empiricalAccuracy": 1,
-      "count": 2
+      "avgScore": 0,
+      "aiLabelShare": 0,
+      "count": 0
     },
     {
       "binIndex": 9,
       "lower": 0.9,
       "upper": 1,
-      "avgConfidence": 0,
-      "empiricalAccuracy": 0,
+      "avgScore": 0,
+      "aiLabelShare": 0,
       "count": 0
     }
   ],
@@ -116,15 +115,15 @@
       "total": 90,
       "humanCount": 30,
       "aiCount": 60,
-      "auroc": 0.9653,
-      "f1": 0.4615,
+      "auroc": 0.9639,
+      "f1": 0.1818,
       "precision": 1,
-      "recall": 0.3,
+      "recall": 0.1,
       "fpr": 0,
       "tprAt1Fpr": 0.8167,
       "tprAt5Fpr": 0.8833,
-      "meanScoreHuman": 19,
-      "meanScoreAi": 52.55
+      "meanScoreHuman": 18.33,
+      "meanScoreAi": 48.98
     },
     {
       "slice": "esl",
@@ -136,10 +135,10 @@
       "f1": 0,
       "precision": 0,
       "recall": 0,
-      "fpr": 0.0667,
+      "fpr": 0,
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
-      "meanScoreHuman": 40.4,
+      "meanScoreHuman": 40.13,
       "meanScoreAi": null
     },
     {
@@ -155,7 +154,7 @@
       "fpr": 0,
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
-      "meanScoreHuman": 17.07,
+      "meanScoreHuman": 24.4,
       "meanScoreAi": null
     }
   ],
@@ -166,15 +165,15 @@
       "total": 44,
       "humanCount": 22,
       "aiCount": 22,
-      "auroc": 0.8822,
-      "f1": 0.625,
+      "auroc": 0.8688,
+      "f1": 0.24,
       "precision": 1,
-      "recall": 0.4545,
+      "recall": 0.1364,
       "fpr": 0,
-      "tprAt1Fpr": 0.5455,
-      "tprAt5Fpr": 0.5909,
-      "meanScoreHuman": 26,
-      "meanScoreAi": 56.5
+      "tprAt1Fpr": 0.5,
+      "tprAt5Fpr": 0.5455,
+      "meanScoreHuman": 27.23,
+      "meanScoreAi": 51.32
     },
     {
       "slice": "technical",
@@ -182,15 +181,15 @@
       "total": 34,
       "humanCount": 16,
       "aiCount": 18,
-      "auroc": 0.9306,
-      "f1": 0.4167,
-      "precision": 0.8333,
-      "recall": 0.2778,
-      "fpr": 0.0625,
-      "tprAt1Fpr": 0.2778,
-      "tprAt5Fpr": 0.2778,
-      "meanScoreHuman": 21,
-      "meanScoreAi": 49.72
+      "auroc": 0.9045,
+      "f1": 0.2,
+      "precision": 1,
+      "recall": 0.1111,
+      "fpr": 0,
+      "tprAt1Fpr": 0.1111,
+      "tprAt5Fpr": 0.1111,
+      "meanScoreHuman": 21.88,
+      "meanScoreAi": 46.78
     },
     {
       "slice": "general",
@@ -198,15 +197,15 @@
       "total": 30,
       "humanCount": 14,
       "aiCount": 16,
-      "auroc": 0.9152,
-      "f1": 0.3158,
+      "auroc": 0.8862,
+      "f1": 0.1176,
       "precision": 1,
-      "recall": 0.1875,
+      "recall": 0.0625,
       "fpr": 0,
-      "tprAt1Fpr": 0.5,
-      "tprAt5Fpr": 0.5,
-      "meanScoreHuman": 26.21,
-      "meanScoreAi": 51.94
+      "tprAt1Fpr": 0.4375,
+      "tprAt5Fpr": 0.4375,
+      "meanScoreHuman": 28.36,
+      "meanScoreAi": 48.94
     },
     {
       "slice": "creative",
@@ -214,15 +213,15 @@
       "total": 12,
       "humanCount": 8,
       "aiCount": 4,
-      "auroc": 1,
+      "auroc": 0.9688,
       "f1": 0,
       "precision": 0,
       "recall": 0,
       "fpr": 0,
-      "tprAt1Fpr": 1,
-      "tprAt5Fpr": 1,
-      "meanScoreHuman": 19.63,
-      "meanScoreAi": 46
+      "tprAt1Fpr": 0.75,
+      "tprAt5Fpr": 0.75,
+      "meanScoreHuman": 21.5,
+      "meanScoreAi": 46.25
     }
   ],
   "byAttack": [
@@ -232,15 +231,15 @@
       "total": 95,
       "humanCount": 60,
       "aiCount": 35,
-      "auroc": 0.944,
-      "f1": 0.4,
-      "precision": 0.9,
-      "recall": 0.2571,
-      "fpr": 0.0167,
-      "tprAt1Fpr": 0.2286,
-      "tprAt5Fpr": 0.5143,
-      "meanScoreHuman": 23.87,
-      "meanScoreAi": 54.11
+      "auroc": 0.9474,
+      "f1": 0.2927,
+      "precision": 1,
+      "recall": 0.1714,
+      "fpr": 0,
+      "tprAt1Fpr": 0.2857,
+      "tprAt5Fpr": 0.6,
+      "meanScoreHuman": 25.3,
+      "meanScoreAi": 53.8
     },
     {
       "slice": "paraphrased",
@@ -256,7 +255,7 @@
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
       "meanScoreHuman": null,
-      "meanScoreAi": 45.63
+      "meanScoreAi": 47.13
     },
     {
       "slice": "humanizer",
@@ -272,7 +271,7 @@
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
       "meanScoreHuman": null,
-      "meanScoreAi": 25.43
+      "meanScoreAi": 24.43
     },
     {
       "slice": "homoglyph",
@@ -281,14 +280,14 @@
       "humanCount": 0,
       "aiCount": 10,
       "auroc": null,
-      "f1": 0.9474,
-      "precision": 1,
-      "recall": 0.9,
+      "f1": 0,
+      "precision": 0,
+      "recall": 0,
       "fpr": 0,
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
       "meanScoreHuman": null,
-      "meanScoreAi": 71.6
+      "meanScoreAi": 50.8
     }
   ],
   "byModelFamily": [
@@ -302,10 +301,10 @@
       "f1": 0,
       "precision": 0,
       "recall": 0,
-      "fpr": 0.0167,
+      "fpr": 0,
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
-      "meanScoreHuman": 23.87,
+      "meanScoreHuman": 25.3,
       "meanScoreAi": null
     },
     {
@@ -315,14 +314,14 @@
       "humanCount": 0,
       "aiCount": 13,
       "auroc": null,
-      "f1": 0.7619,
+      "f1": 0.4706,
       "precision": 1,
-      "recall": 0.6154,
+      "recall": 0.3077,
       "fpr": 0,
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
       "meanScoreHuman": null,
-      "meanScoreAi": 62.23
+      "meanScoreAi": 54.92
     },
     {
       "slice": "gemini-family",
@@ -331,14 +330,14 @@
       "humanCount": 0,
       "aiCount": 12,
       "auroc": null,
-      "f1": 0.5,
-      "precision": 1,
-      "recall": 0.3333,
+      "f1": 0,
+      "precision": 0,
+      "recall": 0,
       "fpr": 0,
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
       "meanScoreHuman": null,
-      "meanScoreAi": 55.42
+      "meanScoreAi": 50.67
     },
     {
       "slice": "claude-family",
@@ -347,14 +346,14 @@
       "humanCount": 0,
       "aiCount": 10,
       "auroc": null,
-      "f1": 0.4615,
-      "precision": 1,
-      "recall": 0.3,
+      "f1": 0,
+      "precision": 0,
+      "recall": 0,
       "fpr": 0,
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
       "meanScoreHuman": null,
-      "meanScoreAi": 53.1
+      "meanScoreAi": 48.2
     },
     {
       "slice": "llama-family",
@@ -363,14 +362,14 @@
       "humanCount": 0,
       "aiCount": 10,
       "auroc": null,
-      "f1": 0.4615,
+      "f1": 0.3333,
       "precision": 1,
-      "recall": 0.3,
+      "recall": 0.2,
       "fpr": 0,
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
       "meanScoreHuman": null,
-      "meanScoreAi": 60.5
+      "meanScoreAi": 58.7
     },
     {
       "slice": "paraphrased-llm",
@@ -386,24 +385,25 @@
       "tprAt1Fpr": null,
       "tprAt5Fpr": null,
       "meanScoreHuman": null,
-      "meanScoreAi": 36.2
+      "meanScoreAi": 36.53
     }
   ],
   "fairnessSummary": {
-    "maxDialectFprGap": 0.0667,
-    "eslFalsePositiveRate": 0.0667,
+    "maxDialectFprGap": 0,
+    "eslFalsePositiveRate": 0,
     "hinglishFalsePositiveRate": 0,
     "nativeFalsePositiveRate": 0,
     "notes": [
-      "At decision threshold >=65%: Binary F1=45.6%, Macro F1=59.4%, Precision=94.7%, Recall=30.0%, Overall FPR=1.7%.",
-      "F1-optimal threshold sweep (0..100): best Binary F1=85.5% at threshold >=35% (Recall=88.3%, FPR=18.3%); best Macro F1=85.0% at threshold >=35%.",
-      "Dialect FPR @ >=65%: native=0.0%, esl=6.7%, hinglish=0.0% (max gap 6.7 pts)."
+      "At score threshold >=65/100: Binary F1=18.2%, Macro F1=43.6%, Precision=100.0%, Recall=10.0%, Overall FPR=0.0%.",
+      "Threshold sweep (0..100): best Binary F1=84.8% at score >=36/100 (Recall=88.3%, FPR=20.0%); best Macro F1=84.1% at score >=42/100. Threshold selection on this same corpus is exploratory, not independent validation.",
+      "Dialect FPR at score >=65/100: native=0.0%, esl=0.0%, hinglish=0.0% (max gap 0.0 pts)."
     ]
   },
   "limitations": [
-    "Measured on 120 samples (60 human, 60 AI) from data/ink-eval-corpus.jsonl in 711ms under detectorTier=\"statistical-stylometry\".",
+    "Measured on 120 samples (60 human, 60 AI) from data/ink-eval-corpus.jsonl in 1008ms under detectorTier=\"statistical-stylometry\".",
+    "This corpus evaluation is a diagnostic of the named sample set, not an independent validation study or a general-purpose guarantee. The 0–100 output is a heuristic score, not a probability.",
     "data/ink-eval-corpus.jsonl is an in-repo curated stress-test suite (120–174 words/sample), NOT a third-party RAID, HC3, or MGT-Bench split. Use scripts/prepare-public-benchmarks.py + --input to benchmark external corpora.",
-    "Local statistical + stylometry tier ran without GPU neural models (Binoculars, Fast-DetectGPT, DeBERTa-v3). At the conservative >=65% ai-likely threshold, false-positive rate stays low while paraphrased/humanized AI essays frequently drop into uncertain/human-likely bands.",
+    "Only local statistical and writing-style signals ran in this snapshot; external detector models were not evaluated. Results may not transfer to other languages, domains, model families, editing styles, or newer generators.",
     "Short excerpts (<50 words) carry high statistical variance and are placed in the 'insufficient' band in production."
   ]
 }

@@ -21,7 +21,7 @@ const newsreader = Newsreader({
 export const metadata: Metadata = {
   title: "AI Ink — writing & research integrity",
   description:
-    "Inspect AI authorship signals, source overlap, paraphrases, references, and adversarial text integrity in one private dossier.",
+    "Review writing-pattern indicators, source overlap, paraphrases, references, and text-integrity signals in one private dossier.",
   robots: { index: false, follow: false },
 };
 
@@ -33,7 +33,7 @@ export default function InkLayout({ children }: { children: React.ReactNode }) {
         <InkAccess>{children}</InkAccess>
         <footer className="ink-footer">
           <CompanyCopyright />
-          <span>Private documents. Calibrated forensic evidence.</span>
+          <span>Private documents. Evidence for careful review.</span>
         </footer>
       </InkMotion>
     </div>

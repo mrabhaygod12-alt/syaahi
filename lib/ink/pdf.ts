@@ -24,9 +24,9 @@ const BAND_COLORS: Record<AiBand, string> = {
 };
 
 const BAND_LABELS: Record<AiBand, string> = {
-  "human-likely": "Human-likely (0-35%)",
-  uncertain: "Uncertain / Mixed (35-65%)",
-  "ai-likely": "AI-likely (65-100%)",
+  "human-likely": "Lower pattern signal (0-35)",
+  uncertain: "Mixed / inconclusive (35-65)",
+  "ai-likely": "Higher pattern signal (65-100)",
   insufficient: "Insufficient sample",
 };
 
@@ -62,7 +62,7 @@ export async function integrityPdf(
     info: {
       Title: report.title,
       Author: "AI Ink by Syaahii",
-      Subject: "Forensic AI authorship, similarity and citation dossier",
+      Subject: "AI Ink writing-pattern, similarity and citation report",
     },
   });
   doc.registerFont("body", regular);
@@ -210,7 +210,9 @@ export async function integrityPdf(
     report.dialect || ai?.dialectDetected
       ? `Dialect: ${ai?.dialectDetected || report.dialect}`
       : null,
-    ai?.detectorTier ? `Tier: ${ai.detectorTier}` : null,
+    ai?.detectorTier
+      ? `Analysis: ${ai.detectorTier === "ensemble-neural-heuristic" || ai.detectorTier === "ensemble-neural-calibrated" ? "External neural + local signals" : ai.detectorTier === "ensemble-statistical-llm" ? "Statistical + qualitative model critique" : "Local statistical + stylometry"}`
+      : null,
   ]
     .filter(Boolean)
     .join("  |  ");
@@ -233,7 +235,7 @@ export async function integrityPdf(
   const cardH = 122;
   const cardsY = doc.y;
 
-  // Card 1: AI Authorship Signal
+  // Card 1: Writing-pattern signal
   const aiColor = ai ? BAND_COLORS[ai.band] : muted;
   doc.save();
   doc
@@ -242,12 +244,12 @@ export async function integrityPdf(
   doc.roundedRect(margin, cardsY, 5, cardH, 2).fill(aiColor);
   doc.restore();
 
-  at(margin + 14, cardsY + 10, "AI AUTHORSHIP SIGNAL", 8, muted, cardW - 24);
-  if (ai) {
+  at(margin + 14, cardsY + 10, "AI WRITING-PATTERN SIGNAL", 8, muted, cardW - 24);
+  if (ai && ai.band !== "insufficient") {
     at(
       margin + 14,
       cardsY + 24,
-      `${Math.round(ai.overallScore)}%`,
+      `${Math.round(ai.overallScore)}/100`,
       26,
       aiColor,
       110,
@@ -260,14 +262,7 @@ export async function integrityPdf(
       aiColor,
       cardW - 24,
     );
-    at(
-      margin + 14,
-      cardsY + 71,
-      `95% CI: [${Math.round(ai.confidenceInterval[0])}% - ${Math.round(ai.confidenceInterval[1])}%] | ${ai.verdictLabel}`,
-      8,
-      ink,
-      cardW - 24,
-    );
+    at(margin + 14, cardsY + 71, ai.verdictLabel, 8, ink, cardW - 24);
     at(
       margin + 14,
       cardsY + 86,
@@ -277,7 +272,14 @@ export async function integrityPdf(
       cardW - 24,
     );
   } else {
-    at(margin + 14, cardsY + 28, "Not measured", 17, muted, cardW - 24);
+    at(
+      margin + 14,
+      cardsY + 28,
+      ai ? "Insufficient text" : "Not measured",
+      17,
+      muted,
+      cardW - 24,
+    );
     at(
       margin + 14,
       cardsY + 54,
@@ -405,7 +407,7 @@ export async function integrityPdf(
   at(
     margin + 12,
     qrBoxY + 69,
-    "Scan QR code to verify document SHA-256 hash, AI authorship confidence band, and timestamp.",
+    "Scan QR code to verify the document SHA-256 hash, AI-pattern signal band, and timestamp.",
     7.5,
     muted,
     width - 115,
@@ -436,14 +438,14 @@ export async function integrityPdf(
 
   doc.moveDown(0.3);
   line(
-    "Methodology notice: Probabilistic AI-authorship and similarity indicators reflect statistical, stylometric, and lexical evidence against compared sources. They require human editorial judgement and never constitute standalone proof of misconduct.",
+    "Methodology notice: The writing-pattern score is an uncalibrated heuristic, not a probability, percentage of words written by AI, or proof of authorship. Similarity findings compare text only with the sources listed in this report. Review the evidence; do not use it alone for an academic or employment decision.",
     8.2,
     muted,
   );
 
   // ------------------------------------------- 2. DETECTOR SIGNAL BREAKDOWN
   page();
-  title("Detector signal breakdown & calibration");
+  title("Writing-pattern signals & limitations");
 
   if (ai?.signals?.length) {
     for (const sig of ai.signals) {
@@ -467,7 +469,7 @@ export async function integrityPdf(
       at(
         margin + 10,
         rowY + 6,
-        `${sig.name} [${sig.status}] · Weight ${Math.round(sig.weight * 100)}% · Conf ${Math.round(sig.confidence * 100)}%`,
+        `${sig.name} [${sig.status}] · Ensemble weight ${Math.round(sig.weight * 100)}%`,
         9,
         green,
         width - 150,
@@ -489,7 +491,7 @@ export async function integrityPdf(
       room(52);
       doc.moveDown(0.2);
       line(
-        `Calibration: ${ai.calibration.method} | Temp: ${ai.calibration.temperature} | ECE: ${ai.calibration.ece} | Target FPR: ${Math.round(ai.calibration.targetFpr * 1000) / 10}% | Dialect fairness adj: ${ai.calibration.fairnessAdjustment >= 0 ? "+" : ""}${ai.calibration.fairnessAdjustment}`,
+        `Score treatment: ${ai.calibration.method} | Independently validated for this submission: no | Writing-context adjustment: none`,
         8.5,
         accent,
       );
@@ -498,7 +500,7 @@ export async function integrityPdf(
       }
     }
   } else {
-    line("Legacy style telemetry (0-100 scale, not an AI probability):", 9, muted);
+    line("Legacy writing-style telemetry (0-100 scale, not an AI probability):", 9, muted);
     for (const s of report.style.signals) {
       room(30);
       line(`${s.label} (${Math.round(s.weight * 100)}%): ${s.value}/100 — ${s.reading}`, 9);
@@ -506,7 +508,7 @@ export async function integrityPdf(
   }
 
   // Paragraph Risk Profile & Section Breakdown
-  title("Paragraph risk profile & section structure");
+  title("Paragraph pattern-signal profile & section structure");
   const bib = bibliographyRange(report.text);
   const quotes = quoteRanges(report.text);
   line(
@@ -529,7 +531,7 @@ export async function integrityPdf(
       at(
         margin + 98,
         py + 1,
-        `P${p.index + 1} (${p.words}w) · ${Math.round(p.aiProbability)}% ${p.band}${p.dominantSignals?.length ? ` · ${p.dominantSignals.slice(0, 2).join(", ")}` : ""}`,
+        `P${p.index + 1} (${p.words}w) · signal ${Math.round(p.aiProbability)}/100 · ${p.band}${p.dominantSignals?.length ? ` · ${p.dominantSignals.slice(0, 2).join(", ")}` : ""}`,
         8.5,
         pColor,
         width - 102,
@@ -539,14 +541,14 @@ export async function integrityPdf(
       doc.x = margin;
     }
   } else {
-    line("Per-paragraph AI probability profile was not recorded in this snapshot.", 9, muted);
+    line("Per-paragraph pattern-signal profile was not recorded in this snapshot.", 9, muted);
   }
 
   // ------------------------------------------- 3. ANNOTATED MANUSCRIPT
   page();
   title("Annotated manuscript (AI bands & source markers)");
   line(
-    "Legend: [AI XX%] coral = AI-likely sentence (>=65%) | amber = uncertain sentence (35-65%) | [S#] colored underline = exact source match | [P#] purple underline = paraphrased / semantic overlap. Character offsets correspond to extracted text.",
+    "Legend: [AI signal XX/100] coral = higher pattern signal (>=65) | amber = mixed signal (35-65) | [S#] colored underline = exact source match | [P#] purple underline = semantic overlap. Pattern scores are not probabilities. Character offsets correspond to extracted text.",
     8.5,
     muted,
   );
@@ -653,7 +655,7 @@ export async function integrityPdf(
         ? ` · ${tone.sent.reasons[0].slice(0, 36)}`
         : "";
       line(
-        `[AI ${Math.round(tone.sent.aiProbability)}%${shortReason}] `,
+        `[AI signal ${Math.round(tone.sent.aiProbability)}/100${shortReason}] `,
         8,
         BAND_COLORS[tone.sent.band],
         { continued: true },
@@ -685,7 +687,7 @@ export async function integrityPdf(
     for (const s of flaggedAiSentences) {
       room(70);
       line(
-        `Sentence #${s.index + 1} · ${Math.round(s.aiProbability)}% (${s.band}) · Perplexity ${Math.round(s.perplexityProxy)} · Burstiness ${Math.round(s.burstinessDelta)} · Stylometry ${Math.round(s.stylometryScore)}`,
+        `Sentence #${s.index + 1} · pattern signal ${Math.round(s.aiProbability)}/100 (${s.band}) · Compression/surprisal proxy ${Math.round(s.perplexityProxy)} · Cadence ${Math.round(s.burstinessDelta)} · Stylometry ${Math.round(s.stylometryScore)}`,
         9.5,
         BAND_COLORS[s.band],
       );
@@ -705,8 +707,8 @@ export async function integrityPdf(
   } else {
     line(
       ai
-        ? "No sentences crossed the 45% uncertain/AI-likely threshold."
-        : "Sentence-level AI probabilities were not recorded in this legacy snapshot.",
+        ? "No sentences crossed the 45/100 mixed-or-higher pattern-signal threshold."
+        : "Sentence-level pattern signals were not recorded in this legacy snapshot.",
       9,
       muted,
     );
@@ -838,7 +840,7 @@ export async function integrityPdf(
 
   rule(10);
   line(
-    `Methodology & Disclaimer: AI Ink combines statistical perplexity/burstiness, 36-feature stylometry, optional neural detectors, lexical shingling, fuzzy paraphrase matching, and Unicode integrity checks. All scores are probabilistic indicators requiring editorial verification. Submission text SHA-256: ${digest}`,
+    `Methodology & Disclaimer: AI Ink combines local statistical and writing-style indicators, optional configured external detection, lexical source matching, paraphrase candidates, and separate Unicode integrity checks. The writing-pattern score is an uncalibrated heuristic, not a probability or proof of authorship; source matches depend on the sources listed in this report. Review all findings. Submission text SHA-256: ${digest}`,
     8,
     muted,
   );

@@ -332,9 +332,8 @@ function shannonPunctuationEntropy(text: string): number {
 }
 
 /**
- * Detect script/register dialect profile and compute fairness calibration
- * offset so ESL, Hinglish, and academic writers are not penalized for
- * non-LLM formal transitions or code-switching.
+ * Detect a likely script/register profile for report context. The profile is
+ * descriptive only; no score correction is applied without subgroup validation.
  */
 export function detectDialectProfile(
   rawText: string,
@@ -433,19 +432,9 @@ export function detectDialectProfile(
   const active: DetectedDialect =
     requested && requested !== "auto" ? requested : detected;
 
-  // Fairness calibration adjustment in percentage points:
-  // Protects non-native ESL, Hinglish code-switched, and citation-backed academic
-  // prose from transition/nominalization false positives when hard LLM clichés are absent.
-  let fairnessAdjustment = 0;
-  if (active === "hinglish") {
-    fairnessAdjustment = hardCliches === 0 ? -13 : -7;
-  } else if (active === "esl") {
-    fairnessAdjustment = hardCliches === 0 ? -11 : -4;
-  } else if (active === "academic") {
-    fairnessAdjustment = hardCliches === 0 ? -4 : 0;
-  } else if (active === "technical") {
-    fairnessAdjustment = hardCliches === 0 ? -5 : 0;
-  }
+  // Kept as a schema field for report compatibility; no unvalidated dialect
+  // prior is allowed to change a user's writing-pattern score.
+  const fairnessAdjustment = 0;
 
   return {
     detected,
@@ -691,13 +680,12 @@ export function analyseStylometry(
     humanizerSynonymSwapScore: paraphraseRiskScore,
   };
 
-  // --- Dialect-aware thresholds for long-word / nominalization / clichés ---
-  const longWordLo =
-    dialect.active === "academic" || dialect.active === "technical" ? 0.28 : 0.2;
-  const longWordHi =
-    dialect.active === "academic" || dialect.active === "technical" ? 0.48 : 0.4;
-  const clicheLo = dialect.active === "esl" ? 0.65 : 0.2;
-  const clicheHi = dialect.active === "esl" ? 4.2 : 2.6;
+  // The same feature thresholds apply to every writing context. The detected
+  // context is descriptive only; no unvalidated dialect prior changes scores.
+  const longWordLo = 0.2;
+  const longWordHi = 0.4;
+  const clicheLo = 0.2;
+  const clicheHi = 2.6;
 
   const rhythmScore = scale(sCv, 0.55, 0.16);
   const adjRhythmScore = scale(adjLengthDiffMean, 9.5, 2.2);
@@ -709,8 +697,8 @@ export function analyseStylometry(
     nWords >= 60 ? scale(punctuationEntropy, 2.3, 0.9) : 35;
   const nominalScore = scale(
     features.nominalizationRatio,
-    dialect.active === "academic" ? 0.09 : 0.05,
-    dialect.active === "academic" ? 0.2 : 0.15,
+    0.05,
+    0.15,
   );
   const longWordScore = scale(longWordRatio, longWordLo, longWordHi);
 
@@ -735,20 +723,16 @@ export function analyseStylometry(
     0.05 * longWordScore -
     concreteHumanDiscount;
 
-  // Non-linear convergence: heavy cliché clusters or extreme cadence uniformity
-  // without concrete human markers (across general, academic, and technical prose,
-  // while keeping ESL and Hinglish protected).
+  // Non-linear convergence uses the same rule for every writing context.
   const structuralFlatness =
     0.45 * rhythmScore + 0.3 * punctFlatScore + 0.25 * adjRhythmScore;
   const zeroHumanCues =
     features.digitSpecificityRatio === 0 &&
     features.firstPersonPronounRatio === 0 &&
     features.contractionRatio === 0;
-  const nonMinorityDialect =
-    dialect.active !== "esl" && dialect.active !== "hinglish";
   const convergencePeak = Math.max(
     clicheScore >= 75 ? 0.85 * clicheScore + 0.15 * structuralFlatness : 0,
-    structuralFlatness >= 68 && zeroHumanCues && nonMinorityDialect
+    structuralFlatness >= 68 && zeroHumanCues
       ? 0.72 * structuralFlatness +
           0.28 * Math.max(clicheScore, parallelismScore, affectScore, nominalScore)
       : 0,
@@ -759,9 +743,7 @@ export function analyseStylometry(
     (1 - convWeight) * rawDocScore + convWeight * convergencePeak,
   );
 
-  const docScore = Math.round(
-    clamp(blendedDocScore + dialect.fairnessAdjustment * 0.65),
-  );
+  const docScore = Math.round(clamp(blendedDocScore));
 
   // --- Per-sentence stylometry + token spans ------------------------------
   const sentenceResults: SentenceStylometryResult[] = doc.sentences.map(
@@ -809,9 +791,7 @@ export function analyseStylometry(
       if (hasFirstPerson && sCliches.length === 0) sentRaw -= 14;
       if (hasContraction && sCliches.length === 0) sentRaw -= 8;
 
-      const stylometryScore = Math.round(
-        clamp(sentRaw + dialect.fairnessAdjustment * 0.55),
-      );
+      const stylometryScore = Math.round(clamp(sentRaw));
 
       const reasons: string[] = [];
       if (sCliches.length) reasons.push("Formulaic transition cluster");
@@ -906,10 +886,6 @@ export function analyseStylometry(
     },
   );
 
-  const confidence = round3(
-    clamp(0.45 + Math.min(0.42, nWords / 750), 0.35, 0.88),
-  );
-
   const signal: DetectorSignal = {
     id: "stylometry",
     name: "Computational Stylometry",
@@ -917,7 +893,6 @@ export function analyseStylometry(
     available: nWords >= 20,
     score: nWords >= 20 ? docScore : null,
     weight: 0.24,
-    confidence,
     status: nWords >= 20 ? "active" : "skipped",
     summary:
       nWords >= 20
@@ -941,7 +916,7 @@ export function analyseStylometry(
       humanizerSynonymSwapScore: features.humanizerSynonymSwapScore,
       dialectFairnessAdjustment: dialect.fairnessAdjustment,
     },
-    detail: `39+ feature profile (170+ function words, strict word-boundary discourse patterns, morphological suffixes, MTLD/Yule's K, punctuation entropy, and ${dialect.active} fairness calibration).`,
+    detail: `39+ feature profile (170+ function words, strict word-boundary discourse patterns, morphological suffixes, MTLD/Yule's K, punctuation entropy, and descriptive ${dialect.active} writing-context profile; no dialect score correction).`,
   };
 
   return {

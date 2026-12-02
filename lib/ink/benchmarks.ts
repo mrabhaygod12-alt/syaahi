@@ -36,37 +36,37 @@ export interface BenchmarksPayload {
 
 export const COMPETITOR_FEATURE_MATRIX: CompetitorFeatureRow[] = [
   {
-    capability: "Multi-signal AI authorship ensemble",
+    capability: "What the AI-writing result is",
     aiInk:
-      "Perplexity/burstiness + 36-feature stylometry + optional Binoculars / Fast-DetectGPT / DeBERTa-v3 ML service + calibrated LLM rubric",
-    gptZero: "Perplexity + burstiness + proprietary neural classifiers",
-    turnitin: "Transformer sequence model integrated in institutional LMS",
-    originality: "Fine-tuned neural classifiers + Turbo/Lite checkpoints",
-    originalityAi: "Fine-tuned neural classifiers + Turbo/Lite checkpoints",
-    copyleaks: "Proprietary deep learning sequence detection",
-    hive: "Hosted neural text/image classification API",
+      "Weighted local writing-pattern proxies plus an optional external detector response; not population-calibrated or proof of authorship",
+    gptZero: "Vendor publishes a model card and benchmark material; implementation details are partly proprietary",
+    turnitin: "Separate AI-writing report; model internals are proprietary",
+    originality: "Versioned scores and passage highlights; model internals are proprietary",
+    originalityAi: "Versioned scores and passage highlights; model internals are proprietary",
+    copyleaks: "Section classifications and AI Logic explanations; model internals are proprietary",
+    hive: "Product and model details depend on the configured API",
   },
   {
     capability: "Sentence & token attribution",
     aiInk:
-      "Sentence-level AI probability + causal reason codes + token-span highlights",
+      "Sentence-level writing-pattern signals and reason cues; these are associations, not causal explanations",
     gptZero: "Sentence highlighting + top impact factors",
     turnitin: "Sentence-band highlighting in Similarity/AI viewer",
-    originality: "Sentence probability heatmap",
-    originalityAi: "Sentence probability heatmap",
+    originality: "Passage highlights (see current product documentation)",
+    originalityAi: "Passage highlights (see current product documentation)",
     copyleaks: "Phrase & sentence AI insight overlay",
     hive: "Document & span score output",
   },
   {
-    capability: "ESL & Hinglish dialect fairness",
+    capability: "Language and subgroup validation",
     aiInk:
-      "Explicit dialect detection (ESL, Hinglish/Devanagari, Academic, Technical) with prior adjustment & subgroup FPR reporting",
-    gptZero: "ESL false-positive mitigation updates (undisclosed weights)",
-    turnitin: "Institutional calibration; no Hinglish subgroup telemetry",
-    originality: "English-centric classifiers",
-    originalityAi: "English-centric classifiers",
-    copyleaks: "Multi-language models; no Hinglish fairness breakdown",
-    hive: "General multi-domain API without public dialect FPR ledger",
+      "Descriptive language/context profile; no score correction or subgroup fairness claim without a measured evaluation",
+    gptZero: "Use its current model card for language-, domain-, and length-specific results",
+    turnitin: "Supported languages and qualifying-text rules are documented by the vendor",
+    originality: "Coverage varies by current model and language",
+    originalityAi: "Coverage varies by current model and language",
+    copyleaks: "Language and explanation coverage vary by feature",
+    hive: "Coverage depends on configured model and API",
   },
   {
     capability: "Plagiarism, paraphrase & DOI audit",
@@ -82,24 +82,24 @@ export const COMPETITOR_FEATURE_MATRIX: CompetitorFeatureRow[] = [
   {
     capability: "Adversarial evasion audit",
     aiInk:
-      "Cyrillic/Greek/Math homoglyphs, zero-width & bidi controls, whitespace/punctuation jitter, paraphrase risk score",
-    gptZero: "Basic obfuscation filtering",
-    turnitin: "Character manipulation alerts (hidden text/swaps)",
-    originality: "Paraphrase / humanizer-aware models",
-    originalityAi: "Paraphrase / humanizer-aware models",
-    copyleaks: "Hidden character detection",
-    hive: "Standard text normalization",
+      "Separate Unicode and text-integrity checks; they do not establish AI authorship or detect every humanizer",
+    gptZero: "Feature coverage depends on current product and scan mode",
+    turnitin: "Current documentation describes AI paraphrase and bypasser categories",
+    originality: "See the current model documentation for supported inputs",
+    originalityAi: "See the current model documentation for supported inputs",
+    copyleaks: "API documentation describes text-manipulation alerts",
+    hive: "Feature coverage depends on configured product and API",
   },
   {
-    capability: "Calibration, public benchmarks & crypto proof",
+    capability: "Evaluation scope and result-sharing",
     aiInk:
-      "10-bin ECE & TPR@1%FPR reporting, RAID/HC3/MGT-Bench importer, SHA-256 + QR public verify link",
-    gptZero: "Published marketing benchmarks; shareable links",
-    turnitin: "Whitepaper FPR claims (<1% on >=300 words)",
-    originality: "Published accuracy studies; shareable links",
-    originalityAi: "Published accuracy studies; shareable links",
-    copyleaks: "Published accuracy metrics; PDF exports",
-    hive: "Enterprise SLA documentation",
+      "Corpus-scoped discrimination and error metrics; no vendor head-to-head result; signed report sharing is separate from detector validity",
+    gptZero: "Vendor-published evaluations are version and corpus specific",
+    turnitin: "Vendor product guidance is not a shared benchmark with AI Ink",
+    originality: "Vendor-published evaluations are version and corpus specific",
+    originalityAi: "Vendor-published evaluations are version and corpus specific",
+    copyleaks: "Vendor-published evaluations are version and corpus specific",
+    hive: "No directly comparable Syaahii evaluation is available",
   },
 ];
 
@@ -138,7 +138,7 @@ function emptyBaselineSnapshot(): BenchmarkReportSnapshot {
     detectorTier: "statistical-stylometry",
     modelVersions: {
       perplexity: "zlib-markov-ts-v1",
-      stylometry: "stylometry-36f-ts-v1",
+      stylometry: "stylometry-writing-pattern-v2",
       neuralBridge: "not-evaluated-in-snapshot",
     },
     sampleCount: 0,
@@ -153,8 +153,7 @@ function emptyBaselineSnapshot(): BenchmarkReportSnapshot {
       fpr: 0,
       tprAt1Fpr: 0,
       tprAt5Fpr: 0,
-      ece: 0,
-      brierScore: 0,
+      scoreLabelGap: 0,
       threshold: 65,
     },
     reliabilityBins: [],
@@ -174,7 +173,7 @@ function emptyBaselineSnapshot(): BenchmarkReportSnapshot {
     },
     limitations: [
       "Benchmark snapshot has not been populated yet; metrics remain unmeasured (0) rather than fabricated.",
-      "Local statistical + stylometry detectors do not match GPU Binoculars / Fast-DetectGPT / DeBERTa-v3 recall on heavily paraphrased LLM text unless INK_DETECTOR_URL or HF_API_TOKEN is configured.",
+      "This snapshot evaluates local statistical and writing-style heuristics only. An external model is included only when an explicitly configured detector endpoint or reviewed Hugging Face classifier actually returns a usable result.",
       "Short excerpts (< 50 words) carry high variance and default to the 'insufficient' band.",
     ],
   };
@@ -235,7 +234,7 @@ export async function getBenchmarksPayload(): Promise<BenchmarksPayload> {
     measured: snapshotPresent,
     note: snapshotPresent
       ? undefined
-      : "External benchmark snapshot (lib/ink/benchmark-snapshot.json) has not been generated yet. Run the offline evaluation runner to populate measured AUROC, ECE, TPR@1%FPR, and subgroup metrics.",
+      : "No current benchmark snapshot is available. Run the offline evaluation runner on a documented, representative corpus before publishing accuracy or calibration claims.",
     snapshotPresent,
     snapshotSource: snapshotPresent
       ? "lib/ink/benchmark-snapshot.json"

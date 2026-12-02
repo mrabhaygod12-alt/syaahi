@@ -134,7 +134,6 @@ export const POST = apiHandler(async (req: NextRequest) => {
           ai: {
             version: report.ai.version,
             overallScore: report.ai.overallScore,
-            confidenceInterval: report.ai.confidenceInterval,
             band: report.ai.band,
             verdictLabel: report.ai.verdictLabel,
             summary: report.ai.summary,
@@ -149,7 +148,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
       ? { excerpt: sanitizeExcerpt(report.text, report.ai?.sentences) }
       : {}),
     disclaimer:
-      "Verified AI Ink integrity snapshot. Probabilistic AI-authorship and text-similarity signals require human editorial judgement and do not constitute standalone proof of misconduct.",
+      "Verified AI Ink snapshot. Writing-pattern signals are heuristic evidence, not proof of authorship. Source-match results compare only the sources shown and require human review.",
   };
 
   await saveShareVerification(user.id, shareRecord);

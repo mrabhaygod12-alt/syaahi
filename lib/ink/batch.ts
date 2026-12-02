@@ -37,6 +37,7 @@ export interface BatchSourceOptions {
   verifyScholarly?: boolean;
   allowResearch?: boolean;
   useLlmForensic?: boolean;
+  allowExternalDetection?: boolean;
   dialect?: DialectProfile;
   sourceIds?: string[];
   lessonIds?: string[];
@@ -595,6 +596,8 @@ export function createInitialBatchJob(params: {
       useIndex: params.options.useIndex === true,
       verifyScholarly: params.options.verifyScholarly === true,
       allowResearch: params.options.allowResearch === true,
+      useLlmForensic: params.options.useLlmForensic === true,
+      allowExternalDetection: params.options.allowExternalDetection === true,
       dialect,
       sourceIds: params.options.sourceIds?.slice(0, MAX_BATCH_SOURCES),
     },
@@ -707,6 +710,7 @@ export async function runBatchJob(params: {
         const analysePayload: AnalyseInput & {
           dialect?: DialectProfile;
           useLlmForensic?: boolean;
+          allowExternalDetection?: boolean;
           documentMeta?: DocumentExtractionMeta;
         } = {
           text,
@@ -717,6 +721,7 @@ export async function runBatchJob(params: {
           indexTrace: indexed?.trace,
           dialect: options.dialect || "auto",
           useLlmForensic: options.useLlmForensic,
+          allowExternalDetection: options.allowExternalDetection === true,
           documentMeta: meta,
         };
 

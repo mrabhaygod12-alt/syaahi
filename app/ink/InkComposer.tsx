@@ -8,19 +8,14 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  Cpu,
   FileText,
   FolderOpen,
   Layers,
-  Link2,
   LoaderCircle,
   Plus,
-  Quote,
   RotateCcw,
   ScanLine,
-  ShieldAlert,
   ShieldCheck,
-  Sparkles,
   UploadCloud,
 } from "lucide-react";
 import {
@@ -34,6 +29,7 @@ import {
   type OwnedLessonOption,
 } from "./client";
 import { InkDialog, InkPaperArt } from "./InkUI";
+import InkTermsConsent from "./InkTermsConsent";
 import type {
   AiBand,
   DialectProfile,
@@ -61,17 +57,10 @@ const DIALECT_OPTIONS: Array<{ value: DialectProfile; label: string }> = [
   { value: "technical", label: "Technical / Code Docs" },
 ];
 
-const ANALYSIS_STEPS = [
-  "Extracting & Segmenting",
-  "Running AI Detectors & Stylometry",
-  "Matching Sources & Citations",
-  "Calibrating Forensic Report",
-] as const;
-
 const BAND_LABELS: Record<AiBand, string> = {
-  "human-likely": "Human-likely",
-  uncertain: "Uncertain",
-  "ai-likely": "AI-likely",
+  "human-likely": "Lower pattern signal",
+  uncertain: "Mixed pattern signal",
+  "ai-likely": "Higher pattern signal",
   insufficient: "Insufficient",
 };
 
@@ -88,6 +77,8 @@ interface SavedDraftState {
   allowWeb?: boolean;
   allowResearch?: boolean;
   useLlmForensic?: boolean;
+  allowExternalDetection?: boolean;
+  externalAiConsent?: boolean;
   savedAt?: string;
 }
 
@@ -125,10 +116,14 @@ export default function InkComposer() {
   const [useIndex, setUseIndex] = useState(true);
   const [verifyScholarly, setVerifyScholarly] = useState(false);
   const [allowResearch, setAllowResearch] = useState(false);
-  const [useLlmForensic, setUseLlmForensic] = useState(true);
+  const [useLlmForensic, setUseLlmForensic] = useState(false);
+  const [allowExternalDetection, setAllowExternalDetection] = useState(false);
+  const [externalAiConsent, setExternalAiConsent] = useState(false);
 
   const [busy, setBusy] = useState<"import" | "scan" | null>(null);
-  const [scanStep, setScanStep] = useState(0);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsRefreshKey, setTermsRefreshKey] = useState(0);
+  const [scanElapsed, setScanElapsed] = useState(0);
   const [error, setError] = useState("");
   const [draftHydrated, setDraftHydrated] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -157,7 +152,7 @@ export default function InkComposer() {
   const isTooShort = trimmedLength > 0 && trimmedLength < MIN_CHARS;
   const isTooLong = rawLength > MAX_CHARS;
   const isLengthValid = trimmedLength >= MIN_CHARS && rawLength <= MAX_CHARS;
-  const ready = isLengthValid && !busy;
+  const ready = isLengthValid && !busy && termsAccepted;
 
   // Hydrate autosaved local draft safely on client mount
   useEffect(() => {
@@ -190,8 +185,16 @@ export default function InkComposer() {
         if (typeof parsed.allowWeb === "boolean") setAllowWeb(parsed.allowWeb);
         if (typeof parsed.allowResearch === "boolean")
           setAllowResearch(parsed.allowResearch);
-        if (typeof parsed.useLlmForensic === "boolean")
-          setUseLlmForensic(parsed.useLlmForensic);
+        // Older drafts stored `useLlmForensic: true` as a UI default, not as
+        // consent. Only restore external processing when the new consent marker
+        // was saved by an explicit user choice.
+        if (parsed.externalAiConsent === true) {
+          setExternalAiConsent(true);
+          if (typeof parsed.useLlmForensic === "boolean")
+            setUseLlmForensic(parsed.useLlmForensic);
+          if (typeof parsed.allowExternalDetection === "boolean")
+            setAllowExternalDetection(parsed.allowExternalDetection);
+        }
         if (typeof parsed.savedAt === "string") setSavedAt(parsed.savedAt);
       }
     } catch {
@@ -225,6 +228,8 @@ export default function InkComposer() {
           allowWeb,
           allowResearch,
           useLlmForensic,
+          allowExternalDetection,
+          externalAiConsent,
           savedAt: now,
         };
         window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
@@ -248,6 +253,8 @@ export default function InkComposer() {
     allowWeb,
     allowResearch,
     useLlmForensic,
+    allowExternalDetection,
+    externalAiConsent,
   ]);
 
   // Fetch recent reports, uploaded study PDFs, and saved lessons
@@ -295,23 +302,23 @@ export default function InkComposer() {
     verifyScholarly,
     allowResearch,
     useLlmForensic,
+    allowExternalDetection,
   ]);
 
-  // Advance visible progress milestones while scan request runs
+  // Show elapsed wall-clock time only; the browser cannot observe server
+  // pipeline stages, so it must not simulate completed steps.
   useEffect(() => {
     if (busy !== "scan") {
-      setScanStep(0);
+      setScanElapsed(0);
       return;
     }
-    setScanStep(0);
-    const t1 = window.setTimeout(() => setScanStep(1), 900);
-    const t2 = window.setTimeout(() => setScanStep(2), 2300);
-    const t3 = window.setTimeout(() => setScanStep(3), 4200);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-    };
+    const startedAt = Date.now();
+    setScanElapsed(0);
+    const timer = window.setInterval(
+      () => setScanElapsed(Math.floor((Date.now() - startedAt) / 1000)),
+      1000,
+    );
+    return () => window.clearInterval(timer);
   }, [busy]);
 
   function clearDraft() {
@@ -352,6 +359,10 @@ export default function InkComposer() {
       setFileMeta(data.meta || null);
       setTitle(data.name.replace(/\.[^.]+$/, ""));
     } catch (e) {
+      if ((e as { code?: string }).code === "INK_TERMS_REQUIRED") {
+        setTermsAccepted(false);
+        setTermsRefreshKey((value) => value + 1);
+      }
       setError(
         e instanceof Error
           ? e.message
@@ -428,6 +439,7 @@ export default function InkComposer() {
         verifyScholarly,
         allowResearch,
         useLlmForensic,
+        allowExternalDetection,
         documentMeta: fileMeta || undefined,
         requestId: requestId.current,
       });
@@ -452,6 +464,10 @@ export default function InkComposer() {
 
   return (
     <div className="ink-page ink-page--wide">
+      <InkTermsConsent
+        onAcceptedChange={setTermsAccepted}
+        refreshKey={termsRefreshKey}
+      />
       <div className="ink-lead ink-composer-lead" data-ink-reveal>
         <div>
           <p className="ink-kicker">
@@ -463,8 +479,8 @@ export default function InkComposer() {
             <span>Your words.</span>
           </h1>
           <p>
-            Calibrate AI authorship signals, compare sources and paraphrases,
-            verify citations, and export a private forensic dossier.
+            Review writing-pattern signals, compare the sources you select,
+            check citation details, and export a clear report.
           </p>
         </div>
         <div className="ink-process" aria-label="Workflow">
@@ -733,7 +749,7 @@ export default function InkComposer() {
                 >
                   {isTooLong
                     ? `Your text is ${rawLength.toLocaleString()} characters. Shorten it below 120,000 characters or split sections across multiple checks.`
-                    : `Add at least ${MIN_CHARS - trimmedLength} more characters (${MIN_CHARS} minimum) so stylometry and authorship calibration can run reliably.`}
+                    : `Add at least ${MIN_CHARS - trimmedLength} more characters (${MIN_CHARS} minimum) so the writing-pattern review has more context.`}
                 </p>
               )}
             </div>
@@ -752,175 +768,160 @@ export default function InkComposer() {
             <span className="ink-icon-tile" aria-hidden="true">
               <ScanLine size={22} />
             </span>
-            <h2>Forensic scan setup</h2>
-            <p>Calibrate dialect, comparison sources, and signal depth.</p>
+            <h2>Review settings</h2>
+            <p>Run text checks, then add sources if you need similarity matching.</p>
           </div>
 
-          <div className="ink-check-types">
-            {[
-              {
-                Icon: Cpu,
-                label: "AI authorship & stylometry",
-                hint: "Perplexity, curvature & sentence heatmap",
-                tone: "blue",
-              },
-              {
-                Icon: Link2,
-                label: "Source & paraphrase overlap",
-                hint: "Exact matches and semantic rewording",
-                tone: "coral",
-              },
-              {
-                Icon: Quote,
-                label: "Citation & DOI review",
-                hint: "Unresolved claims and Crossref checks",
-                tone: "amber",
-              },
-              {
-                Icon: ShieldAlert,
-                label: "Adversarial integrity",
-                hint: "Homoglyphs, invisible chars & evasion",
-                tone: "green",
-              },
-            ].map(({ Icon, label, hint, tone }) => (
-              <div className="ink-check-type" key={label}>
-                <span className={`ink-check-icon ${tone}`} aria-hidden="true">
-                  <Icon size={17} />
-                </span>
-                <div>
-                  <strong>{label}</strong>
-                  <small>{hint}</small>
-                </div>
-                <Check size={15} aria-hidden="true" />
-              </div>
-            ))}
-          </div>
-
-          <div className="ink-field-block">
-            <label htmlFor="ink-dialect" className="ink-label">
-              Dialect calibration
-            </label>
-            <div className="ink-select-wrap">
-              <select
-                id="ink-dialect"
-                className="ink-dialect-select"
-                value={dialect}
-                onChange={(e) => setDialect(e.target.value as DialectProfile)}
-                disabled={!!busy}
-              >
-                {DIALECT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={16} aria-hidden="true" />
+          <div className="ink-scan-included">
+            <span className="ink-scan-included-label">Included in this review</span>
+            <div className="ink-scan-chips">
+              <span>Writing-pattern signals</span>
+              <span>Citations</span>
+              <span>Text integrity</span>
             </div>
-            <p className="ink-small-print">
-              Adjusts fairness priors to reduce false positives on ESL,
-              Hinglish, and formal academic registers.
+            <p>
+              Similarity matching runs only against sources you add or select.
+              Images and figures are not assessed.
             </p>
           </div>
 
-          <button
-            type="button"
-            className="ink-source-button"
-            disabled={!!busy}
-            onClick={() => setSourcesOpen(true)}
-          >
-            <Plus size={16} aria-hidden="true" />
-            <span>Add comparison sources</span>
-            <span className="ink-source-count">{comparisonCount}</span>
-          </button>
+          <details className="ink-advanced-checks">
+            <summary>
+              <span>Advanced checks</span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
+            <div className="ink-advanced-checks-body">
+              <div className="ink-field-block">
+                <label htmlFor="ink-dialect" className="ink-label">
+                  Writing context
+                </label>
+                <div className="ink-select-wrap">
+                  <select
+                    id="ink-dialect"
+                    className="ink-dialect-select"
+                    value={dialect}
+                    onChange={(e) => setDialect(e.target.value as DialectProfile)}
+                    disabled={!!busy}
+                  >
+                    {DIALECT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </div>
+                <p className="ink-small-print">
+                  Context can affect style signals; it cannot establish who wrote a text.
+                </p>
+              </div>
 
-          <label className="ink-web-toggle">
-            <span>
-              <strong>Private source index</strong>
-              <small>Compare with your indexed papers</small>
-            </span>
-            <input
-              type="checkbox"
-              checked={useIndex}
-              onChange={(e) => setUseIndex(e.target.checked)}
-              disabled={!!busy}
-              aria-label="Compare private source index"
-            />
-          </label>
+              <button
+                type="button"
+                className="ink-source-button"
+                disabled={!!busy}
+                onClick={() => setSourcesOpen(true)}
+              >
+                <Plus size={16} aria-hidden="true" />
+                <span>Add comparison sources</span>
+                <span className="ink-source-count">{comparisonCount}</span>
+              </button>
 
-          <label className="ink-web-toggle">
-            <span>
-              <strong>Verify reference DOIs</strong>
-              <small>
-                Send DOI identifiers to Crossref; Scopus if configured
-              </small>
-            </span>
-            <input
-              type="checkbox"
-              checked={verifyScholarly}
-              onChange={(e) => setVerifyScholarly(e.target.checked)}
-              disabled={!!busy}
-              aria-label="Verify DOI identifiers with Crossref and configured Scopus"
-            />
-          </label>
-
-          <label className="ink-web-toggle">
-            <span>
-              <strong>
-                {searchConfigured ? "Search the web" : "Web search unavailable"}
-              </strong>
-              <small>
-                {searchConfigured
-                  ? "Send selected excerpts to live web search"
-                  : "Compare with your added sources"}
-              </small>
-            </span>
-            <input
-              type="checkbox"
-              checked={allowWeb}
-              onChange={(e) => setAllowWeb(e.target.checked)}
-              disabled={!!busy || !searchConfigured}
-              aria-label="Allow selected excerpts to be sent to web search"
-            />
-          </label>
-
-          <label className="ink-web-toggle">
-            <span>
-              <strong>Discover research abstracts</strong>
-              <small>
-                Send selected excerpts to OpenAlex and Crossref abstracts
-              </small>
-            </span>
-            <input
-              type="checkbox"
-              checked={allowResearch}
-              onChange={(e) => setAllowResearch(e.target.checked)}
-              disabled={!!busy}
-              aria-label="Allow excerpt research with OpenAlex and Crossref"
-            />
-          </label>
-
-          <label className="ink-web-toggle">
-            <span>
-              <strong>
-                Deep LLM forensic critic{" "}
-                <Sparkles
-                  size={12}
-                  style={{ display: "inline", verticalAlign: "-1px" }}
-                  aria-hidden="true"
+              <label className="ink-web-toggle">
+                <span>
+                  <strong>Compare private source index</strong>
+                  <small>Match against sources you indexed for your account</small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={useIndex}
+                  onChange={(e) => setUseIndex(e.target.checked)}
+                  disabled={!!busy}
+                  aria-label="Compare private source index"
                 />
-              </strong>
-              <small>
-                Qualitative rubric for semantic flatness and cliché risk
-              </small>
-            </span>
-            <input
-              type="checkbox"
-              checked={useLlmForensic}
-              onChange={(e) => setUseLlmForensic(e.target.checked)}
-              disabled={!!busy}
-              aria-label="Enable deep LLM forensic critic"
-            />
-          </label>
+              </label>
+
+              <label className="ink-web-toggle">
+                <span>
+                  <strong>Verify reference DOIs</strong>
+                  <small>Send DOI identifiers to Crossref and Scopus when configured</small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={verifyScholarly}
+                  onChange={(e) => setVerifyScholarly(e.target.checked)}
+                  disabled={!!busy}
+                  aria-label="Verify DOI identifiers with Crossref and configured Scopus"
+                />
+              </label>
+
+              <label className="ink-web-toggle">
+                <span>
+                  <strong>{searchConfigured ? "Search the web" : "Web search unavailable"}</strong>
+                  <small>
+                    {searchConfigured
+                      ? "Send selected excerpts to the configured search provider"
+                      : "No web search provider is configured on this server"}
+                  </small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={allowWeb}
+                  onChange={(e) => setAllowWeb(e.target.checked)}
+                  disabled={!!busy || !searchConfigured}
+                  aria-label="Allow selected excerpts to be sent to web search"
+                />
+              </label>
+
+              <label className="ink-web-toggle">
+                <span>
+                  <strong>Discover research abstracts</strong>
+                  <small>Send selected excerpts to OpenAlex and Crossref</small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={allowResearch}
+                  onChange={(e) => setAllowResearch(e.target.checked)}
+                  disabled={!!busy}
+                  aria-label="Allow excerpt research with OpenAlex and Crossref"
+                />
+              </label>
+
+              <label className="ink-web-toggle">
+                <span>
+                  <strong>External detector models</strong>
+                  <small>Send the full draft to configured detector services. Off means local signals only.</small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={allowExternalDetection}
+                  onChange={(e) => {
+                    setExternalAiConsent(true);
+                    setAllowExternalDetection(e.target.checked);
+                  }}
+                  disabled={!!busy}
+                  aria-label="Allow the full draft to be sent to configured external detector services"
+                />
+              </label>
+
+              <label className="ink-web-toggle">
+                <span>
+                  <strong>AI writing-pattern critique</strong>
+                  <small>Send up to 5,500 characters to the configured AI provider; its critique adds one low-weight writing-pattern signal</small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={useLlmForensic}
+                  onChange={(e) => {
+                    setExternalAiConsent(true);
+                    setUseLlmForensic(e.target.checked);
+                  }}
+                  disabled={!!busy}
+                  aria-label="Allow up to 5,500 characters to be sent to the configured AI provider for a qualitative critique that contributes one low-weight writing-pattern signal"
+                />
+              </label>
+            </div>
+          </details>
 
           <button
             type="button"
@@ -942,8 +943,8 @@ export default function InkComposer() {
           </button>
 
           <p className="ink-small-print">
-            200–120,000 characters. AI authorship is calibrated as probability
-            evidence, not proof; figures and images are not assessed.{" "}
+            200–120,000 characters. Authorship signals are uncertain evidence,
+            not proof; no minimum wait is added to a completed scan.{" "}
             <Link href="/ink/how-it-works">See methodology</Link>
           </p>
 
@@ -956,7 +957,7 @@ export default function InkComposer() {
               <p className="ink-inline-notice">
                 {useIndex
                   ? "Your private index will be checked. The report shows which sources were compared."
-                  : "Add a source to compare overlap. Without one, only AI authorship, integrity, and citation checks run."}
+                  : "Add a source to compare overlap. Without one, writing-pattern, integrity, and citation checks run."}
               </p>
             )}
         </aside>
@@ -1233,39 +1234,20 @@ export default function InkComposer() {
         <div className="ink-scanning-state" aria-live="polite">
           <InkPaperArt scanning />
           <h3>Running AI &amp; source forensics</h3>
-          <p role="status">{ANALYSIS_STEPS[scanStep]}…</p>
-
-          <ol className="ink-steps-list">
-            {ANALYSIS_STEPS.map((label, idx) => {
-              const state =
-                idx < scanStep
-                  ? "done"
-                  : idx === scanStep
-                    ? "active"
-                    : "pending";
-              return (
-                <li key={label} className="ink-step-item" data-state={state}>
-                  {state === "done" ? (
-                    <Check size={16} aria-hidden="true" />
-                  ) : state === "active" ? (
-                    <LoaderCircle
-                      size={16}
-                      className="ink-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <span className="ink-step-dot" aria-hidden="true" />
-                  )}
-                  <span>{label}</span>
-                </li>
-              );
-            })}
-          </ol>
+          <p role="status">
+            Server checks are running · {scanElapsed < 60
+              ? `${scanElapsed}s elapsed`
+              : `${Math.floor(scanElapsed / 60)}m ${scanElapsed % 60}s elapsed`}
+          </p>
+          <p className="ink-scan-explainer">
+            The scan finishes when the enabled checks return. Progress is not
+            estimated or simulated.
+          </p>
 
           <span className="ink-progress-track">
             <i />
           </span>
-          <small>Your forensic dossier opens automatically when finished.</small>
+          <small>Your private report opens automatically when finished.</small>
         </div>
       </InkDialog>
     </div>

@@ -46,11 +46,11 @@ export function scoreToBand(score: number): AiBand {
 function bandVerdictLabel(band: AiBand): string {
   switch (band) {
     case "ai-likely":
-      return "AI-likely pattern";
+      return "Higher writing-pattern signal";
     case "uncertain":
-      return "Uncertain / mixed signals";
+      return "Mixed / inconclusive signal";
     case "human-likely":
-      return "Human-likely pattern";
+      return "Lower writing-pattern signal";
     case "insufficient":
       return "Insufficient text (<50 words)";
   }
@@ -120,7 +120,6 @@ function buildAttackAudit(
     available: true,
     score: riskScore,
     weight: effectiveWeight,
-    confidence: 0.9,
     status: "active",
     summary: flags.length
       ? `${flags.length} evasion/perturbation indicator${flags.length === 1 ? "" : "s"} detected (risk ${riskScore}%).`
@@ -206,107 +205,37 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
     integritySignal,
   ];
 
-  const active = rawSignals.filter((s) => s.available && s.score !== null);
+  // Integrity findings are a separate evidence dimension. They must not alter
+  // the writing-pattern score or its detector tier.
+  const active = rawSignals.filter(
+    (s) => s.category !== "integrity" && s.available && s.score !== null,
+  );
   const weightSum = active.reduce((sum, s) => sum + s.weight, 0) || 1;
   const signals: DetectorSignal[] = rawSignals.map((s) => ({
     ...s,
     weight:
-      s.available && s.score !== null
+      s.category !== "integrity" && s.available && s.score !== null
         ? Math.round((s.weight / weightSum) * 1000) / 1000
         : 0,
   }));
 
   const detectorTier: DetectorTier = neural.mlServiceAvailable
-    ? "ensemble-neural-calibrated"
+    ? "ensemble-neural-heuristic"
     : llm.signal.available
       ? "ensemble-statistical-llm"
       : "statistical-stylometry";
 
-  const temperature =
-    detectorTier === "ensemble-neural-calibrated"
-      ? 0.98
-      : detectorTier === "ensemble-statistical-llm"
-        ? 1.02
-        : 1.05;
-
-  const activeNorm = signals.filter((s) => s.available && s.score !== null);
-  const pWeighted = activeNorm.length
+  const activeNorm = signals.filter(
+    (s) => s.category !== "integrity" && s.available && s.score !== null,
+  );
+  const heuristicSignal = activeNorm.length
     ? activeNorm.reduce((sum, s) => sum + ((s.score || 0) / 100) * s.weight, 0)
-    : 0.5;
-  const pClamped = Math.max(0.02, Math.min(0.98, pWeighted));
-  const logit = Math.log(pClamped / (1 - pClamped));
-
-  // Consensus log-odds reinforcement when independent content signals agree above threshold,
-  // plus upward evasion boost when adversarial/humanizer tampering is detected.
-  const perpSig = signals.find((s) => s.id === "perplexity-burstiness")?.score;
-  const styloSig = signals.find((s) => s.id === "stylometry")?.score;
-  const agreementShift =
-    typeof perpSig === "number" &&
-    typeof styloSig === "number" &&
-    perpSig >= 52 &&
-    styloSig >= 55
-      ? 0.32
-      : 0;
-  const evasionShift =
-    attackAudit.riskScore >= 55 ? (attackAudit.riskScore - 45) * 0.018 : 0;
-
-  // Dialect fairness prior adjustment in logit space (stylometry already applied part of it).
-  const fairnessOffset = stylometry.dialect.fairnessAdjustment;
-  const fairnessDeltaLogit = fairnessOffset * 0.022;
-  const calibratedProb =
-    1 /
-    (1 +
-      Math.exp(
-        -(logit + agreementShift + evasionShift + fairnessDeltaLogit) /
-          temperature,
-      ));
+    : 0;
 
   const insufficient = doc.words < 50;
-  const overallScore = insufficient
-    ? Math.round(clamp(calibratedProb * 100))
-    : Math.round(clamp(calibratedProb * 100));
+  const overallScore = Math.round(clamp(heuristicSignal * 100));
 
   const band: AiBand = insufficient ? "insufficient" : scoreToBand(overallScore);
-
-  // Confidence interval from sample size, inter-signal variance, and active tier.
-  const meanActive = activeNorm.length
-    ? activeNorm.reduce((s, sig) => s + (sig.score || 0), 0) / activeNorm.length
-    : overallScore;
-  const signalSpread = activeNorm.length
-    ? Math.sqrt(
-        activeNorm.reduce(
-          (s, sig) => s + ((sig.score || 0) - meanActive) ** 2,
-          0,
-        ) / activeNorm.length,
-      )
-    : 15;
-  const lengthUncertainty =
-    doc.words < 50
-      ? 24
-      : doc.words < 100
-        ? 14
-        : doc.words < 250
-          ? 10
-          : doc.words < 600
-            ? 8
-            : 6;
-  const tierFactor =
-    detectorTier === "ensemble-neural-calibrated"
-      ? 0.78
-      : detectorTier === "ensemble-statistical-llm"
-        ? 0.92
-        : 1.05;
-  const halfWidth = Math.max(
-    4,
-    Math.min(
-      28,
-      Math.round((lengthUncertainty + signalSpread * 0.3) * tierFactor),
-    ),
-  );
-  const confidenceInterval: [number, number] = [
-    Math.max(0, overallScore - halfWidth),
-    Math.min(100, overallScore + halfWidth),
-  ];
 
   // Build exact-match token spans index for fast per-sentence attribution.
   const offsets = match?.sources.length ? wordOffsets(doc.text) : [];
@@ -352,9 +281,7 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
 
     // Check sentence-level adversarial perturbations (zero-width, bidi, homoglyphs).
     const perturbationSpans: TokenHeatSpan[] = [];
-    let hasPerturbation = false;
     for (const m of s.text.matchAll(SENTENCE_INVISIBLE_RE)) {
-      hasPerturbation = true;
       perturbationSpans.push({
         start: s.start + m.index!,
         end: s.start + m.index! + m[0].length,
@@ -364,7 +291,6 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
       });
     }
     for (const m of s.text.matchAll(SENTENCE_HOMOGLYPH_WORD_RE)) {
-      hasPerturbation = true;
       perturbationSpans.push({
         start: s.start + m.index!,
         end: s.start + m.index! + m[0].length,
@@ -374,7 +300,6 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
       });
     }
     for (const m of s.text.matchAll(SENTENCE_MATH_ALNUM_RE)) {
-      hasPerturbation = true;
       perturbationSpans.push({
         start: s.start + m.index!,
         end: s.start + m.index! + m[0].length,
@@ -383,21 +308,16 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
         reason: "Unicode mathematical alphanumeric homoglyph",
       });
     }
-    if (hasPerturbation) localRaw = Math.max(localRaw, 68);
-
     const contextWeight = s.words < 6 ? 0.55 : 0.22;
     const smoothed =
-      (1 - contextWeight) * localRaw +
-      contextWeight * overallScore +
-      fairnessOffset * 0.35;
+      (1 - contextWeight) * localRaw + contextWeight * overallScore;
     const aiProbability = Math.round(clamp(smoothed));
     const sentBand: AiBand = insufficient ? "insufficient" : scoreToBand(aiProbability);
 
     const reasons: string[] = [];
     if (perplexityProxy >= 62) reasons.push("Low conditional surprisal");
     if (burstinessDelta >= 64) reasons.push("Uniform sentence cadence");
-    if (curvatureProxy >= 64) reasons.push("Positive probability curvature");
-    if (hasPerturbation) reasons.push("Zero-width / homoglyph perturbation");
+    if (curvatureProxy >= 64) reasons.push("Higher perturbation-curvature proxy");
     for (const r of stylo?.reasons || []) {
       if (!reasons.includes(r)) reasons.push(r);
     }
@@ -419,7 +339,6 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
     if (neuralSent && neuralSent.aiProbability >= 55) {
       firedSignals.push("neural-classifier");
     }
-    if (hasPerturbation) firedSignals.push("adversarial-integrity");
 
     const sourceMatchIds = [
       ...new Set(
@@ -498,8 +417,8 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
 
     const wordCount = p.text.split(/\s+/).filter(Boolean).length;
     const summary = topReasons.length
-      ? `${pProb}% weighted AI signal across ${pSents.length} sentence${pSents.length === 1 ? "" : "s"} (${topReasons.join("; ")}).`
-      : `${pProb}% weighted AI signal across ${pSents.length} sentence${pSents.length === 1 ? "" : "s"}.`;
+      ? `${pProb}/100 weighted writing-pattern signal across ${pSents.length} sentence${pSents.length === 1 ? "" : "s"} (${topReasons.join("; ")}).`
+      : `${pProb}/100 weighted writing-pattern signal across ${pSents.length} sentence${pSents.length === 1 ? "" : "s"}.`;
 
     return {
       id: `para-${p.index + 1}`,
@@ -509,46 +428,45 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
       words: wordCount,
       aiProbability: pProb,
       band: pBand,
-      confidence:
-        Math.round(
-          clamp(0.45 + Math.min(0.42, wordCount / 220), 0.35, 0.9) * 1000,
-        ) / 1000,
       summary,
       dominantSignals,
     };
   });
 
   const calibrationNotes: string[] = [
-    `Active detector tier: ${detectorTier} (${activeNorm.length} of ${signals.length} signals active).`,
-    fairnessOffset !== 0
-      ? `Applied ${fairnessOffset} pt dialect fairness prior for ${stylometry.dialect.active} writing (${stylometry.dialect.markers.join("; ")}).`
-      : `Dialect profile: ${stylometry.dialect.active} (no negative fairness offset required).`,
-    "Empirical 10-bin ECE is evaluated at the corpus level in /ink/benchmarks (0.000 placeholder on single-document inference).",
+    `Active detector tier: ${detectorTier} (${activeNorm.length} writing-pattern signals active; integrity checks are reported separately).`,
+    `Writing context profile: ${stylometry.dialect.active} (${stylometry.dialect.markers.join("; ") || "no additional markers"}). It is descriptive and is not used as a fairness correction.`,
+    "This scan uses a weighted writing-pattern score; it is not a probability, a percentage of words written by AI, or an estimate of authorship.",
+    "No statistical confidence interval is estimated. Benchmark results apply only to the named, versioned evaluation corpus and do not establish general-purpose accuracy.",
   ];
+  const externalDisabled = neural.signals.some((signal) =>
+    signal.summary.includes("not enabled for this scan"),
+  );
   if (!neural.mlServiceAvailable) {
     calibrationNotes.push(
-      "External neural models (Binoculars, Fast-DetectGPT, DeBERTa-v3) are unavailable in this runtime; statistical + stylometry ensemble ran locally without fabricating neural scores.",
+      externalDisabled
+        ? "External neural models were not enabled for this scan; only local signals and explicitly enabled qualitative critique contributed."
+        : "No explicitly configured external detector returned a usable result; local writing-pattern signals ran without fabricating neural scores.",
     );
   }
   if (insufficient) {
     calibrationNotes.push(
-      "Document contains fewer than 50 words; short excerpts have wide statistical variance and are placed in the 'insufficient' band.",
+      "Document contains fewer than 50 words and is placed in the 'insufficient' band; no document-level pattern result is reported.",
     );
   }
 
   const topActiveDrivers = [...activeNorm]
     .sort((a, b) => (b.score || 0) * b.weight - (a.score || 0) * a.weight)
     .slice(0, 2)
-    .map((s) => `${s.name} (${s.score}%)`);
+    .map((s) => `${s.name} (${s.score}/100)`);
 
   const summary = insufficient
-    ? `Sample has ${doc.words} words (<50 word minimum for reliable calibration). Preliminary local score ${overallScore}% [CI ${confidenceInterval[0]}–${confidenceInterval[1]}%].`
-    : `${bandVerdictLabel(band)} (${overallScore}%, CI ${confidenceInterval[0]}–${confidenceInterval[1]}%) via ${detectorTier}; top drivers: ${topActiveDrivers.join(", ")}.`;
+    ? `Sample has ${doc.words} words (<50 word minimum for pattern review). No document-level result is reported.`
+    : `${bandVerdictLabel(band)} (${overallScore}/100) via ${detectorTier}; top signal drivers: ${topActiveDrivers.join(", ")}. This score is not calibrated to authorship.`;
 
   return {
-    version: "ai-ink-3.0",
+    version: "ai-ink-3.1",
     overallScore,
-    confidenceInterval,
     band,
     verdictLabel: bandVerdictLabel(band),
     summary,
@@ -556,11 +474,8 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
     dialectRequested,
     detectorTier,
     calibration: {
-      method: "logit-temperature-fairness-v1",
-      temperature,
-      ece: 0,
-      targetFpr: 0.01,
-      fairnessAdjustment: fairnessOffset,
+      method: "weighted-pattern-score-v2",
+      empiricallyValidated: false,
       notes: calibrationNotes,
     },
     signals,
@@ -568,7 +483,7 @@ export function buildEnsembleReport(input: EnsembleInput): AiDetectionReport {
     sentences,
     attackAudit,
     disclaimer:
-      "Probabilistic stylistic and statistical indicators are decision-support evidence, never standalone proof of academic misconduct.",
+      "The writing-pattern score is an uncalibrated heuristic and cannot establish authorship. Review the listed signals and limitations; do not use it alone for an academic or employment decision.",
     mlServiceAvailable: neural.mlServiceAvailable,
   };
 }

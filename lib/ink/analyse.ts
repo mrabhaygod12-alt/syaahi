@@ -84,6 +84,8 @@ export interface AnalyseInput {
   allowWeb?: boolean;
   verifyScholarly?: boolean;
   allowResearch?: boolean;
+  /** Explicit user opt-in before sending text to configured external detectors. */
+  allowExternalDetection?: boolean;
   indexTrace?: InkAnalysis["index"];
   dialect?: DialectProfile;
   useLlmForensic?: boolean;
@@ -122,7 +124,12 @@ export async function analyse(input: AnalyseInput): Promise<InkAnalysis> {
     webConfigured
       ? discoverSources(searchExcerpts(doc.text, 6))
       : Promise.resolve(null),
-    queryNeuralBridge(doc.text, doc.sentences, stylometry.dialect.active),
+    queryNeuralBridge(
+      doc.text,
+      doc.sentences,
+      stylometry.dialect.active,
+      input.allowExternalDetection === true,
+    ),
     runLlmForensic(doc.text, {
       useLlmForensic: input.useLlmForensic,
       dialect: stylometry.dialect.active,
@@ -203,7 +210,7 @@ export async function analyse(input: AnalyseInput): Promise<InkAnalysis> {
   const aiCoverageMessage = `Active (${ai.detectorTier}): ${activeSignals.map((s) => s.name).join(", ")}. ${
     ai.mlServiceAvailable
       ? "External neural detectors contributed to this ensemble."
-      : "External neural detectors (Binoculars, Fast-DetectGPT, DeBERTa-v3) are not configured; results reflect calibrated local statistical, stylometric, and integrity signals."
+      : "No external neural detector output contributed. Check each signal status for whether it was not enabled, not configured, or unavailable; the remaining results use local statistical, stylometric, citation, and integrity signals."
   }`;
 
   const coverage: ResearchTrace[] = [

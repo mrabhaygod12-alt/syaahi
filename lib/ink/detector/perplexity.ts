@@ -10,9 +10,9 @@ export interface SentencePerplexityResult {
   surprisal: number;
   /** Marginal zlib compressed bytes per character given preceding context. */
   condCompressRatio: number;
-  /** 0–100 word predictability score against frequency & LLM priors. */
+  /** 0–100 word predictability heuristic from corpus-frequency and phrase-list cues. */
   tokenPredictability: number;
-  /** 0–100 AI-likeness proxy from low perplexity / high predictability. */
+  /** 0–100 writing-pattern heuristic from compression and predictability cues; not a probability. */
   perplexityProxy: number;
   /** 0–100 local cadence flatness (higher = matches flat AI uniformity, lower = bursty jump). */
   burstinessDelta: number;
@@ -558,10 +558,6 @@ export function analysePerplexity(
     ),
   );
 
-  const confidence = round3(
-    clamp(0.45 + Math.min(0.45, doc.words / 700), 0.35, 0.9),
-  );
-
   const metrics = {
     meanSurprisal: round3(meanSurprisal),
     stdSurprisal: round3(stdSurprisal),
@@ -575,12 +571,11 @@ export function analysePerplexity(
 
   const signal: DetectorSignal = {
     id: "perplexity-burstiness",
-    name: "Perplexity & Burstiness",
+    name: "Compression, Surprisal & Sentence Variation",
     category: "statistical",
     available: doc.words >= 20,
     score: doc.words >= 20 ? score : null,
     weight: 0.28,
-    confidence,
     status: doc.words >= 20 ? "active" : "skipped",
     summary:
       doc.words >= 20

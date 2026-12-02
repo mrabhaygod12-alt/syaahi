@@ -24,6 +24,7 @@ import {
 } from "@/lib/ink/store";
 import { loadReferenceSources } from "@/lib/ink/batch";
 import { querySourceIndex } from "@/lib/ink/source-index";
+import { hasAcceptedCurrentInkTerms } from "@/lib/ink/terms-consent";
 import { InputValidationError } from "@/lib/security/validation";
 import type { DialectProfile, DocumentExtractionMeta } from "@/lib/ink/types";
 
@@ -162,8 +163,6 @@ async function handleGET(req: NextRequest) {
 async function handlePOST(req: NextRequest) {
   const access = await inkAccount(req, false);
   if (access.response) return access.response;
-  const denied = await rateLimit(req, "ink", RUNS_PER_HOUR, 3600000);
-  if (denied) return denied;
   const user = access.user!;
 
   const body = await req.json().catch(() => ({}));
@@ -177,6 +176,18 @@ async function handlePOST(req: NextRequest) {
   const action = String(body.action || "analyse");
 
   if (action === "analyse") {
+    if (!(await hasAcceptedCurrentInkTerms(user.id))) {
+      return NextResponse.json(
+        {
+          error: "Review and accept the current AI Ink Terms before starting an analysis.",
+          code: "INK_TERMS_REQUIRED",
+        },
+        { status: 428 },
+      );
+    }
+    const denied = await rateLimit(req, "ink", RUNS_PER_HOUR, 3600000);
+    if (denied) return denied;
+
     const cleanRequestId =
       typeof body.requestId === "string" && body.requestId.trim()
         ? body.requestId.trim().slice(0, 80)
@@ -255,7 +266,8 @@ async function handlePOST(req: NextRequest) {
         : undefined;
 
     const dialect = normalizeDialect(body.dialect);
-    const useLlmForensic = body.useLlmForensic !== false;
+    const useLlmForensic = body.useLlmForensic === true;
+    const allowExternalDetection = body.allowExternalDetection === true;
     const documentMeta = sanitizeDocumentMeta(body.documentMeta);
 
     let creditSpend: {
@@ -280,6 +292,7 @@ async function handlePOST(req: NextRequest) {
       const analysePayload: AnalyseInput & {
         dialect?: DialectProfile;
         useLlmForensic?: boolean;
+        allowExternalDetection?: boolean;
         documentMeta?: DocumentExtractionMeta;
       } = {
         text,
@@ -291,6 +304,7 @@ async function handlePOST(req: NextRequest) {
         indexTrace: indexed?.trace,
         dialect,
         useLlmForensic,
+        allowExternalDetection,
         documentMeta,
       };
 

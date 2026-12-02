@@ -1,5 +1,5 @@
 /**
- * Canonical shared TypeScript contracts for AI Ink 3.0.
+ * Canonical shared TypeScript contracts for AI Ink reports.
  *
  * Kept free of runtime and Node.js-only imports so both server pipelines
  * (`lib/ink/*`, `app/api/ink/*`) and client UI (`app/ink/*`) share one
@@ -15,10 +15,10 @@ export type DialectProfile =
   | "technical";
 
 /**
- * Calibrated probability band for AI authorship signals:
- * - `human-likely`: 0–35%
- * - `uncertain`: 35–65%
- * - `ai-likely`: 65–100%
+ * Heuristic AI-writing-pattern score band (not a calibrated probability):
+ * - `human-likely`: 0–35 pattern-signal points
+ * - `uncertain`: 35–65 pattern-signal points
+ * - `ai-likely`: 65–100 pattern-signal points
  * - `insufficient`: text too short or signal budget unavailable
  */
 export type AiBand =
@@ -39,6 +39,8 @@ export type DetectorSignalId =
 export type DetectorSignalStatus = "active" | "unavailable" | "skipped";
 
 export type DetectorTier =
+  | "ensemble-neural-heuristic"
+  /** @deprecated Historical stored-report identifier; not a calibration claim. */
   | "ensemble-neural-calibrated"
   | "ensemble-statistical-llm"
   | "statistical-stylometry";
@@ -55,11 +57,11 @@ export interface DetectorSignal {
     | "integrity"
     | (string & {});
   available: boolean;
-  /** 0–100 calibrated contribution score, or null when unavailable/skipped. */
+  /** 0–100 pattern-signal score, not a calibrated probability. */
   score: number | null;
   weight: number;
-  /** 0–1 confidence in this signal's reliability on the current sample. */
-  confidence: number;
+  /** @deprecated Legacy field; current reports do not publish an unvalidated confidence estimate. */
+  confidence?: number;
   status: DetectorSignalStatus;
   summary: string;
   metrics: Record<string, number>;
@@ -70,7 +72,7 @@ export interface TokenHeatSpan {
   start: number;
   end: number;
   text: string;
-  /** -1..1 where >0 pushes toward AI-likely and <0 pushes toward human-likely. */
+  /** -1..1 where >0 pushes toward a higher pattern-signal band and <0 toward a lower band. */
   weight: number;
   reason: string;
 }
@@ -83,7 +85,7 @@ export interface SentenceHeatItem {
   end: number;
   text: string;
   words: number;
-  /** 0–100 calibrated sentence-level AI probability. */
+  /** 0–100 sentence-level pattern signal, not a probability. */
   aiProbability: number;
   band: AiBand;
   perplexityProxy: number;
@@ -103,11 +105,11 @@ export interface ParagraphHeatItem {
   start: number;
   end: number;
   words: number;
-  /** 0–100 calibrated paragraph-level AI probability. */
+  /** 0–100 paragraph-level pattern signal, not a probability. */
   aiProbability: number;
   band: AiBand;
-  /** 0–1 confidence estimate for this paragraph. */
-  confidence: number;
+  /** @deprecated Legacy field from old reports; current scans do not estimate paragraph confidence. */
+  confidence?: number;
   summary: string;
   dominantSignals: string[];
 }
@@ -123,11 +125,14 @@ export interface AttackEvasionFlag {
 
 export interface AiCalibrationMeta {
   method: string;
-  temperature: number;
-  ece: number;
-  targetFpr: number;
-  fairnessAdjustment: number;
   notes: string[];
+  /** False for current rule-weighted scoring; no per-report empirical calibration is applied. */
+  empiricallyValidated?: boolean;
+  /** @deprecated Fields from legacy score calibration; current reports omit them. */
+  temperature?: number;
+  ece?: number;
+  targetFpr?: number;
+  fairnessAdjustment?: number;
 }
 
 export interface AiAttackAudit {
@@ -143,9 +148,10 @@ export interface AiAttackAudit {
 
 export interface AiDetectionReport {
   version: string;
-  /** 0–100 calibrated ensemble score. */
+  /** 0–100 weighted pattern-signal score, not a calibrated probability. */
   overallScore: number;
-  confidenceInterval: [number, number];
+  /** Legacy field retained for old reports only; current scans do not estimate a confidence interval. */
+  confidenceInterval?: [number, number];
   band: AiBand;
   verdictLabel: string;
   summary: string;
@@ -567,6 +573,8 @@ export interface BatchJobReport {
     useIndex?: boolean;
     verifyScholarly?: boolean;
     allowResearch?: boolean;
+    useLlmForensic?: boolean;
+    allowExternalDetection?: boolean;
     dialect?: DialectProfile;
     sourceIds?: string[];
   };
@@ -637,8 +645,8 @@ export interface BenchmarkReliabilityBin {
   binIndex: number;
   lower: number;
   upper: number;
-  avgConfidence: number;
-  empiricalAccuracy: number;
+  avgScore: number;
+  aiLabelShare: number;
   count: number;
 }
 
@@ -677,8 +685,8 @@ export interface BenchmarkReportSnapshot {
     fpr: number;
     tprAt1Fpr: number;
     tprAt5Fpr: number;
-    ece: number;
-    brierScore?: number;
+    /** Mean absolute gap between normalized heuristic score and AI-label share; not probability calibration. */
+    scoreLabelGap: number;
     threshold: number;
   };
   reliabilityBins: BenchmarkReliabilityBin[];

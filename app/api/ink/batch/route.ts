@@ -19,6 +19,7 @@ import {
   type BatchSourceOptions,
 } from "@/lib/ink/batch";
 import type { DialectProfile } from "@/lib/ink/types";
+import { hasAcceptedCurrentInkTerms } from "@/lib/ink/terms-consent";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -82,6 +83,16 @@ export const POST = apiHandler(async (req: NextRequest) => {
   if (access.response) return access.response;
   const user = access.user!;
 
+  if (!(await hasAcceptedCurrentInkTerms(user.id))) {
+    return NextResponse.json(
+      {
+        error: "Review and accept the current AI Ink Terms before starting a batch analysis.",
+        code: "INK_TERMS_REQUIRED",
+      },
+      { status: 428 },
+    );
+  }
+
   const limited = await rateLimit(req, "ink-batch", 6, 3600000);
   if (limited) return limited;
 
@@ -140,8 +151,11 @@ export const POST = apiHandler(async (req: NextRequest) => {
         parsedOptions.allowResearch === true,
       useLlmForensic:
         parsedOptions.useLlmForensic === undefined
-          ? form.get("useLlmForensic") !== "false"
-          : parsedOptions.useLlmForensic !== false,
+          ? form.get("useLlmForensic") === "true"
+          : parsedOptions.useLlmForensic === true,
+      allowExternalDetection:
+        form.get("allowExternalDetection") === "true" ||
+        parsedOptions.allowExternalDetection === true,
       dialect: normalizeDialect(form.get("dialect") ?? parsedOptions.dialect),
       sourceIds: normalizeStringArray(
         parsedOptions.sourceIds,
@@ -265,7 +279,8 @@ export const POST = apiHandler(async (req: NextRequest) => {
       useIndex: body.useIndex === true,
       verifyScholarly: body.verifyScholarly === true,
       allowResearch: body.allowResearch === true,
-      useLlmForensic: body.useLlmForensic !== false,
+      useLlmForensic: body.useLlmForensic === true,
+      allowExternalDetection: body.allowExternalDetection === true,
       dialect: normalizeDialect(body.dialect),
       sourceIds: normalizeStringArray(body.sourceIds, MAX_BATCH_SOURCES),
       lessonIds: normalizeStringArray(body.lessonIds, MAX_BATCH_SOURCES),

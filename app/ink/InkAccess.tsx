@@ -14,6 +14,7 @@ export const useInkSearch = () => useContext(InkSearchContext);
 function isPublicInkRoute(pathname: string): boolean {
   return (
     pathname === "/ink/how-it-works" ||
+    pathname === "/ink/terms" ||
     pathname === "/ink/benchmarks" ||
     pathname === "/ink/verify" ||
     pathname.startsWith("/ink/verify/")
@@ -86,7 +87,7 @@ export default function InkAccess({ children }: { children: React.ReactNode }) {
               : state === "plan"
                 ? "AI Ink works across both student and writer workspaces. Unlock checks with wallet credits, a purchased pack, or an active subscription."
                 : state === "login"
-                  ? "Upload a document, inspect calibrated AI authorship and source evidence, and export a private forensic dossier."
+                  ? "Upload a document, inspect AI writing-pattern signals and source evidence, and export a private forensic dossier."
                   : message}
           </p>
 
@@ -122,7 +123,7 @@ export default function InkAccess({ children }: { children: React.ReactNode }) {
 
           <div className="ink-access-features">
             <span>
-              <Check size={13} aria-hidden="true" /> AI authorship &amp;
+              <Check size={13} aria-hidden="true" /> Writing-pattern review &amp;
               stylometry
             </span>
             <span>

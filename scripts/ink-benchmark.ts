@@ -22,7 +22,7 @@ interface EvalSample {
 interface ScoredSample {
   sample: EvalSample;
   score: number; // 0..100
-  prob: number; // 0..1
+  normalizedScore: number; // score / 100; not a probability
   band: string;
   tier: DetectorTier;
   detectedDialect: string;
@@ -230,23 +230,19 @@ function findOptimalF1Thresholds(rows: ScoredSample[]) {
   return { bestBinary, bestMacro };
 }
 
-function computeCalibration(rows: ScoredSample[]): {
-  ece: number;
-  brierScore: number;
+function computeScoreLabelGap(rows: ScoredSample[]): {
+  scoreLabelGap: number;
   bins: BenchmarkReliabilityBin[];
 } {
   const buckets: ScoredSample[][] = Array.from({ length: 10 }, () => []);
-  let brierSum = 0;
 
   for (const r of rows) {
-    const y = r.sample.label === "ai" ? 1 : 0;
-    brierSum += (r.prob - y) ** 2;
-    const binIdx = Math.min(9, Math.max(0, Math.floor(r.prob * 10)));
+    const binIdx = Math.min(9, Math.max(0, Math.floor(r.normalizedScore * 10)));
     buckets[binIdx].push(r);
   }
 
   const total = rows.length || 1;
-  let ece = 0;
+  let scoreLabelGap = 0;
   const bins: BenchmarkReliabilityBin[] = buckets.map((bucket, idx) => {
     const lower = Math.round(idx * 10) / 100;
     const upper = Math.round((idx + 1) * 10) / 100;
@@ -255,29 +251,28 @@ function computeCalibration(rows: ScoredSample[]): {
         binIndex: idx,
         lower,
         upper,
-        avgConfidence: 0,
-        empiricalAccuracy: 0,
+        avgScore: 0,
+        aiLabelShare: 0,
         count: 0,
       };
     }
-    const avgConfidence =
-      bucket.reduce((s, x) => s + x.prob, 0) / bucket.length;
-    const empiricalAccuracy =
+    const avgScore =
+      bucket.reduce((s, x) => s + x.normalizedScore, 0) / bucket.length;
+    const aiLabelShare =
       bucket.filter((x) => x.sample.label === "ai").length / bucket.length;
-    ece += (bucket.length / total) * Math.abs(empiricalAccuracy - avgConfidence);
+    scoreLabelGap += (bucket.length / total) * Math.abs(aiLabelShare - avgScore);
     return {
       binIndex: idx,
       lower,
       upper,
-      avgConfidence: round4(avgConfidence),
-      empiricalAccuracy: round4(empiricalAccuracy),
+      avgScore: round4(avgScore),
+      aiLabelShare: round4(aiLabelShare),
       count: bucket.length,
     };
   });
 
   return {
-    ece: round4(ece),
-    brierScore: round4(brierSum / total),
+    scoreLabelGap: round4(scoreLabelGap),
     bins,
   };
 }
@@ -343,8 +338,11 @@ function resolveConsensusTier(rows: ScoredSample[]): DetectorTier {
   for (const r of rows) {
     counts.set(r.tier, (counts.get(r.tier) || 0) + 1);
   }
-  if ((counts.get("ensemble-neural-calibrated") || 0) > 0) {
-    return "ensemble-neural-calibrated";
+  if (
+    (counts.get("ensemble-neural-heuristic") || 0) > 0 ||
+    (counts.get("ensemble-neural-calibrated") || 0) > 0
+  ) {
+    return "ensemble-neural-heuristic";
   }
   if ((counts.get("ensemble-statistical-llm") || 0) > 0) {
     return "ensemble-statistical-llm";
@@ -422,7 +420,7 @@ async function runBenchmark(opts: CliOptions) {
       scored.push({
         sample,
         score: result.ai.overallScore,
-        prob: result.ai.overallScore / 100,
+        normalizedScore: result.ai.overallScore / 100,
         band: result.ai.band,
         tier: result.ai.detectorTier,
         detectedDialect: result.ai.dialectDetected,
@@ -450,7 +448,7 @@ async function runBenchmark(opts: CliOptions) {
   const optimal = findOptimalF1Thresholds(scored);
   const tprAt1Fpr = computeTprAtFpr(scored, 0.01) ?? 0;
   const tprAt5Fpr = computeTprAtFpr(scored, 0.05) ?? 0;
-  const calibration = computeCalibration(scored);
+  const scoreDiagnostics = computeScoreLabelGap(scored);
 
   const byDialect = buildSubgroupMetrics(
     scored,
@@ -510,6 +508,7 @@ async function runBenchmark(opts: CliOptions) {
 
   const limitations: string[] = [
     `Measured on ${scored.length} samples (${humanCount} human, ${aiCount} AI) from ${relInput} in ${elapsedMs}ms under detectorTier="${detectorTier}".`,
+    "This corpus evaluation is a diagnostic of the named sample set, not an independent validation study or a general-purpose guarantee. The 0–100 output is a heuristic score, not a probability.",
   ];
   if (isCuratedDefault) {
     limitations.push(
@@ -518,7 +517,7 @@ async function runBenchmark(opts: CliOptions) {
   }
   if (detectorTier === "statistical-stylometry") {
     limitations.push(
-      "Local statistical + stylometry tier ran without GPU neural models (Binoculars, Fast-DetectGPT, DeBERTa-v3). At the conservative >=65% ai-likely threshold, false-positive rate stays low while paraphrased/humanized AI essays frequently drop into uncertain/human-likely bands.",
+      "Only local statistical and writing-style signals ran in this snapshot; external detector models were not evaluated. Results may not transfer to other languages, domains, model families, editing styles, or newer generators.",
     );
   }
   if (skippedShort > 0) {
@@ -531,16 +530,17 @@ async function runBenchmark(opts: CliOptions) {
   );
 
   const snapshot: BenchmarkReportSnapshot = {
-    version: "ai-ink-3.0-measured",
+    version: "ai-ink-3.1-score-diagnostic",
     generatedAt: new Date().toISOString(),
     corpusName,
     detectorTier,
     modelVersions: {
-      ensemble: "ai-ink-3.0",
+      ensemble: "ai-ink-3.1",
       perplexity: "zlib-markov-ts-v1",
-      stylometry: "stylometry-36f-ts-v1",
+      stylometry: "stylometry-writing-pattern-v2",
       integrity: "unicode-integrity-v2",
       neuralBridge:
+        detectorTier === "ensemble-neural-heuristic" ||
         detectorTier === "ensemble-neural-calibrated"
           ? process.env.INK_HF_MODEL || "external-ml-service"
           : "not-evaluated-in-snapshot",
@@ -558,11 +558,10 @@ async function runBenchmark(opts: CliOptions) {
       fpr: conf.fpr,
       tprAt1Fpr,
       tprAt5Fpr,
-      ece: calibration.ece,
-      brierScore: calibration.brierScore,
+      scoreLabelGap: scoreDiagnostics.scoreLabelGap,
       threshold: opts.threshold,
     },
-    reliabilityBins: calibration.bins,
+    reliabilityBins: scoreDiagnostics.bins,
     byDialect,
     byDomain,
     byAttack,
@@ -573,9 +572,9 @@ async function runBenchmark(opts: CliOptions) {
       hinglishFalsePositiveRate: hinglishFpr,
       nativeFalsePositiveRate: nativeFpr,
       notes: [
-        `At decision threshold >=${opts.threshold}%: Binary F1=${(conf.binaryF1 * 100).toFixed(1)}%, Macro F1=${(conf.macroF1 * 100).toFixed(1)}%, Precision=${(conf.precision * 100).toFixed(1)}%, Recall=${(conf.recall * 100).toFixed(1)}%, Overall FPR=${(conf.fpr * 100).toFixed(1)}%.`,
-        `F1-optimal threshold sweep (0..100): best Binary F1=${(optimal.bestBinary.f1 * 100).toFixed(1)}% at threshold >=${optimal.bestBinary.threshold}% (Recall=${(optimal.bestBinary.recall * 100).toFixed(1)}%, FPR=${(optimal.bestBinary.fpr * 100).toFixed(1)}%); best Macro F1=${(optimal.bestMacro.macroF1 * 100).toFixed(1)}% at threshold >=${optimal.bestMacro.threshold}%.`,
-        `Dialect FPR @ >=${opts.threshold}%: native=${nativeFpr !== null ? `${(nativeFpr * 100).toFixed(1)}%` : "n/a"}, esl=${eslFpr !== null ? `${(eslFpr * 100).toFixed(1)}%` : "n/a"}, hinglish=${hinglishFpr !== null ? `${(hinglishFpr * 100).toFixed(1)}%` : "n/a"} (max gap ${(maxDialectFprGap * 100).toFixed(1)} pts).`,
+        `At score threshold >=${opts.threshold}/100: Binary F1=${(conf.binaryF1 * 100).toFixed(1)}%, Macro F1=${(conf.macroF1 * 100).toFixed(1)}%, Precision=${(conf.precision * 100).toFixed(1)}%, Recall=${(conf.recall * 100).toFixed(1)}%, Overall FPR=${(conf.fpr * 100).toFixed(1)}%.`,
+        `Threshold sweep (0..100): best Binary F1=${(optimal.bestBinary.f1 * 100).toFixed(1)}% at score >=${optimal.bestBinary.threshold}/100 (Recall=${(optimal.bestBinary.recall * 100).toFixed(1)}%, FPR=${(optimal.bestBinary.fpr * 100).toFixed(1)}%); best Macro F1=${(optimal.bestMacro.macroF1 * 100).toFixed(1)}% at score >=${optimal.bestMacro.threshold}/100. Threshold selection on this same corpus is exploratory, not independent validation.`,
+        `Dialect FPR at score >=${opts.threshold}/100: native=${nativeFpr !== null ? `${(nativeFpr * 100).toFixed(1)}%` : "n/a"}, esl=${eslFpr !== null ? `${(eslFpr * 100).toFixed(1)}%` : "n/a"}, hinglish=${hinglishFpr !== null ? `${(hinglishFpr * 100).toFixed(1)}%` : "n/a"} (max gap ${(maxDialectFprGap * 100).toFixed(1)} pts).`,
       ],
     },
     limitations,
@@ -592,7 +591,7 @@ async function runBenchmark(opts: CliOptions) {
     `  Overall @${opts.threshold} : AUROC=${auroc.toFixed(4)} | BinaryF1=${conf.binaryF1.toFixed(4)} | MacroF1=${conf.macroF1.toFixed(4)} | Acc=${conf.accuracy.toFixed(4)} | P=${conf.precision.toFixed(4)} | R=${conf.recall.toFixed(4)} | FPR=${conf.fpr.toFixed(4)}`,
   );
   console.log(
-    `  ROC / Calib  : TPR@1%FPR=${tprAt1Fpr.toFixed(4)} | TPR@5%FPR=${tprAt5Fpr.toFixed(4)} | ECE=${calibration.ece.toFixed(4)} | Brier=${calibration.brierScore.toFixed(4)}`,
+    `  ROC / Score gap: TPR@1%FPR=${tprAt1Fpr.toFixed(4)} | TPR@5%FPR=${tprAt5Fpr.toFixed(4)} | mean normalized-score / AI-label gap=${scoreDiagnostics.scoreLabelGap.toFixed(4)}`,
   );
   console.log(
     `  Optimal Sweep: BestBinaryF1=${optimal.bestBinary.f1.toFixed(4)} @t=${optimal.bestBinary.threshold} | BestMacroF1=${optimal.bestMacro.macroF1.toFixed(4)} @t=${optimal.bestMacro.threshold}`,

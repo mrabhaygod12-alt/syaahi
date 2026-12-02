@@ -32,7 +32,6 @@ function skippedSignal(
       available: false,
       score: null,
       weight: 0.1,
-      confidence: 0,
       status,
       summary,
       metrics: {},
@@ -73,7 +72,7 @@ export async function runLlmForensic(
   text: string,
   opts: { useLlmForensic?: boolean; dialect?: DialectProfile } = {},
 ): Promise<LlmForensicResult> {
-  if (opts.useLlmForensic === false) {
+  if (opts.useLlmForensic !== true) {
     return skippedSignal(
       "skipped",
       "LLM forensic critic was disabled for this analysis.",
@@ -189,7 +188,6 @@ export async function runLlmForensic(
         available: true,
         score: verdictScore,
         weight: 0.1,
-        confidence: 0.72,
         status: "active",
         summary,
         metrics: {

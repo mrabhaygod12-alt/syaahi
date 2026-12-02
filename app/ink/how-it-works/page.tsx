@@ -20,7 +20,7 @@ export default function HowItWorks() {
           actually inspect.
         </h1>
         <p>
-          Multi-signal AI authorship calibration, exact and paraphrased source
+          Multi-signal AI writing-pattern evidence, exact and paraphrased source
           overlap, citation auditing, and adversarial text integrity in one
           transparent dossier.
         </p>
@@ -36,7 +36,7 @@ export default function HowItWorks() {
           {
             Icon: BarChart3,
             title: "02. Multi-signal AI ensemble",
-            body: "Combines local deterministic Perplexity & Burstiness (conditional zlib cross-entropy + Markov surprisal), 36+ feature Computational Stylometry with ESL/Hinglish dialect priors, optional LLM Forensic Critic, and optional external neural detectors (Binoculars, Fast-DetectGPT, DeBERTa).",
+            body: "Combines local compression and sentence-variation measures with writing-style features. Optional AI critique and any explicitly configured external detector are listed separately when they run. Unicode and text-integrity checks are reported in their own section and do not affect the writing-pattern score.",
           },
           {
             Icon: Link2,
@@ -59,17 +59,17 @@ export default function HowItWorks() {
 
       <section
         className="ink-method-details"
-        aria-label="Methodology, calibration and privacy"
+        aria-label="Methodology, scoring limits and privacy"
         data-ink-reveal
       >
         {[
           {
-            title: "How does AI Ink 3.0 detect AI-assisted writing?",
-            body: "Every report runs a multi-signal ensemble and reports exactly which tier executed. Locally, AI Ink runs conditional compression perplexity & burstiness, 36-feature computational stylometry (function-word distributions, MTLD, Yule’s K, morphological suffixes, punctuation entropy), and an adversarial Unicode/humanizer audit. When configured, it adds an LLM forensic rubric critic and an external Python ML service running Binoculars cross-perplexity, Fast-DetectGPT curvature, and sequence classifiers. Every score includes a 95% confidence interval and per-sentence causal reasons.",
+            title: "How does AI Ink review writing patterns?",
+            body: "Every report lists the signals that ran. Locally, AI Ink calculates compression and sentence-variation cues, writing-style features such as function-word use and lexical diversity, and a separate Unicode and text-integrity audit. If you opt in and an external detector is configured, the report identifies the signal returned by that service. An optional language-model critique sends up to 5,500 characters and contributes one low-weight qualitative signal. The 0–100 writing-pattern score is a heuristic indicator, not an authorship probability, percentage of AI-written words, or confidence interval. It does not establish who wrote the text.",
           },
           {
             title: "How do you prevent false positives on ESL and Hinglish writers?",
-            body: "Naive detectors often penalize formal transition phrases common in academic ESL writing or code-switched Hinglish. AI Ink detects dialect profiles (Academic, General, Non-native/ESL, Hindi/Hinglish, Technical), removes substring-matching bugs via strict word-boundary patterns, applies dialect fairness normalization, and publishes subgroup false-positive rates openly on our Benchmarks portal.",
+            body: "Writing context can affect automated signals, including formal academic phrasing, second-language writing, and code-switching. AI Ink displays a descriptive writing-context profile, but does not use it to adjust the score or claim fairness. The Benchmarks page reports error rates only for the named, small in-repo corpus; it is not evidence of performance across all writers or languages.",
           },
           {
             title: "What does source similarity and paraphrase matching measure?",
@@ -85,11 +85,11 @@ export default function HowItWorks() {
           },
           {
             title: "How do Batch Queue, Report Compare, and Share Verification work?",
-            body: "Batch Queue processes up to 20 documents concurrently and computes cohort KPIs and cross-submission overlaps. Reports & Compare calculates AI deltas, similarity deltas, and sentence-level passage shifts between any two snapshots. Share & Verify creates a revocable public verification URL containing the SHA-256 text hash, calibrated AI band & CI, and similarity percentage—without exposing your email or private sources.",
+            body: "Batch Queue processes up to 20 documents and records each item's status. Reports & Compare calculates writing-pattern signal changes, source-overlap changes, and sentence-level passage shifts between snapshots. Share & Verify creates a revocable public URL containing the SHA-256 text hash, heuristic pattern band and score, and source-overlap summary—without exposing your email or private source library.",
           },
           {
             title: "What are the system’s limits and privacy guarantees?",
-            body: "Submissions are private to your account across both Student and Writer workspaces and are never added to a shared student repository. Scanned PDFs require OCR beforehand, and embedded figures/images are not assessed for AI generation. AI authorship and similarity scores are forensic evidence for human review—not automated misconduct verdicts.",
+            body: "Submissions are private to your account across both Student and Writer workspaces and are never added to a shared student repository. Scanned PDFs require OCR beforehand, and embedded figures/images are not assessed for AI generation. Writing-pattern indicators and source matches are limited evidence for human review, not findings of authorship or misconduct.",
           },
         ].map((item) => (
           <details key={item.title}>

@@ -46,6 +46,35 @@ export interface InkAccessStatus {
   batchCostPerFile?: number;
 }
 
+export interface InkTermsStatus {
+  version: string;
+  updatedAt: string;
+  contentHash: string;
+  accepted: boolean;
+  acceptedAt: string | null;
+}
+
+export async function getInkTermsStatus(
+  signal?: AbortSignal,
+): Promise<InkTermsStatus> {
+  const { data } = await requestJson<InkTermsStatus>("/api/ink/terms", {
+    signal,
+  });
+  return data;
+}
+
+export async function acceptInkTerms(input: {
+  version: string;
+  contentHash: string;
+}): Promise<InkTermsStatus> {
+  const { data } = await requestJson<InkTermsStatus>("/api/ink/terms", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accept: true, ...input }),
+  });
+  return data;
+}
+
 export interface InkReportsQueryParams {
   page?: number;
   limit?: number;
@@ -77,6 +106,7 @@ export interface InkAnalysisPayload {
   verifyScholarly?: boolean;
   allowResearch?: boolean;
   useLlmForensic?: boolean;
+  allowExternalDetection?: boolean;
   documentMeta?: DocumentExtractionMeta;
   requestId?: string;
 }
@@ -97,6 +127,7 @@ export interface InkBatchCreatePayload {
   verifyScholarly?: boolean;
   allowResearch?: boolean;
   useLlmForensic?: boolean;
+  allowExternalDetection?: boolean;
   sourceIds?: string[];
   items: Array<{
     title: string;
@@ -278,7 +309,31 @@ export async function exportInkPdf(
       response.status,
     );
   }
-  return response.blob();
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/pdf")) {
+    const detail = await response.text().catch(() => "");
+    if (/sign.?in|session|unauthori[sz]ed/i.test(detail)) {
+      throw new ServiceRequestError(
+        "Your sign-in expired. Sign in again, reopen this report, and retry the PDF download.",
+        401,
+      );
+    }
+    throw new ServiceRequestError(
+      "The server did not return a PDF file. Please retry the export.",
+      502,
+    );
+  }
+  const blob = await response.blob();
+  const signature = new TextDecoder().decode(
+    await blob.slice(0, 5).arrayBuffer(),
+  );
+  if (blob.size < 5 || signature !== "%PDF-") {
+    throw new ServiceRequestError(
+      "The exported file is incomplete. Please retry the PDF download.",
+      502,
+    );
+  }
+  return blob;
 }
 
 export async function listInkSources(

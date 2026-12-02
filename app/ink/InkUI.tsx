@@ -25,6 +25,7 @@ const NAV_LINKS = [
   { href: "/ink/sources", label: "Private Sources", icon: Library },
   { href: "/ink/benchmarks", label: "Accuracy & Benchmarks", icon: BarChart3 },
   { href: "/ink/how-it-works", label: "Methodology", icon: CircleHelp },
+  { href: "/ink/terms", label: "AI Ink terms", icon: ShieldCheck },
 ] as const;
 
 function isNavLinkActive(pathname: string, href: string): boolean {
@@ -219,6 +220,7 @@ export function InkDialog({
   children,
   wide = false,
   dismissible = true,
+  className,
 }: {
   open: boolean;
   onClose: () => void;
@@ -226,6 +228,7 @@ export function InkDialog({
   children: React.ReactNode;
   wide?: boolean;
   dismissible?: boolean;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -236,7 +239,7 @@ export function InkDialog({
   return (
     <dialog
       ref={ref}
-      className={`ink-dialog${wide ? " ink-dialog--wide" : ""}`}
+      className={`ink-dialog${wide ? " ink-dialog--wide" : ""}${className ? ` ${className}` : ""}`}
       aria-labelledby={id}
       onCancel={(e) => {
         e.preventDefault();

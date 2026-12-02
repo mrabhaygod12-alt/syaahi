@@ -24,83 +24,70 @@ import type {
 } from "../types";
 
 const TIER_DESCRIPTIONS: Record<DetectorTier, string> = {
+  "ensemble-neural-heuristic":
+    "An external detector response plus local writing-pattern signals when a configured service returns them; not population-calibrated",
   "ensemble-neural-calibrated":
-    "Full External Neural + Calibrated Statistical Ensemble (Binoculars, Fast-DetectGPT, DeBERTa/RoBERTa + Perplexity + Stylometry + Integrity)",
+    "Legacy report identifier for a neural + local heuristic ensemble; not a calibration claim",
   "ensemble-statistical-llm":
-    "Statistical + LLM Forensic Ensemble (Perplexity/Burstiness, 36-feature Stylometry, Adversarial Integrity + LLM Forensic Critic)",
+    "Local statistical and writing-style indicators plus an optional qualitative model critique; integrity checks remain separate",
   "statistical-stylometry":
-    "Local Deterministic Statistical & Stylometry Tier (Conditional Zlib Cross-Entropy, Markov Surprisal, 36-feature Stylometry, Unicode Audit)",
+    "Local statistical and writing-style heuristics; Unicode integrity checks are reported separately",
 };
 
 const FALLBACK_COMPETITORS: InkCompetitorMatrixRow[] = [
   {
-    capability: "Multi-signal AI detection architecture",
-    aiInk:
-      "7-signal ensemble (perplexity/burstiness, 36-feature stylometry, adversarial audit, optional LLM critic + Binoculars/Fast-DetectGPT/DeBERTa microservice)",
-    gptZero: "Perplexity, burstiness & neural classifier",
-    turnitin: "Transformer segment classifier",
-    originalityAi: "Fine-tuned neural sequence classifier",
-    copyleaks: "Multi-model neural ensemble",
-    hive: "Commercial black-box API classifier",
+    capability: "What the AI-writing result means",
+    aiInk: "0–100 weighted writing-pattern indicator. Local proxies are not a trained authorship model; external scores appear only when a configured detector responds.",
+    gptZero: "Vendor publishes model-card and benchmark material; proprietary implementation details remain limited.",
+    turnitin: "Separate AI-writing report and interactive passage breakdown; model implementation is proprietary.",
+    originalityAi: "Versioned detector scores and passage highlights; model implementation is proprietary.",
+    copyleaks: "Section-level classifications and AI Logic explanations through its API; model implementation is proprietary.",
+    hive: "Product and model details depend on the configured API; no Syaahii head-to-head test is available.",
   },
   {
-    capability: "Calibrated confidence interval & 10-bin ECE",
-    aiInk: "Yes — 95% CI + temperature scaling + public 10-bin ECE diagram",
-    gptZero: "Band probability only",
-    turnitin: "Percentage above internal threshold",
-    originalityAi: "Raw percentage",
-    copyleaks: "Probability percentage",
-    hive: "Confidence score",
+    capability: "Score interpretation and uncertainty",
+    aiInk: "Not a probability or the percentage of AI-written words; no confidence interval is estimated.",
+    gptZero: "Use the current model card and its input-specific limitations.",
+    turnitin: "Vendor cautions against stand-alone use and suppresses low-range scores in its report.",
+    originalityAi: "Vendor says results can be wrong and should be treated as a review signal.",
+    copyleaks: "Vendor provides classifications and explanations; interpret according to current documentation.",
+    hive: "Refer to the configured product documentation and supported input requirements.",
   },
   {
-    capability: "ESL & Hindi/Hinglish dialect fairness calibration",
-    aiInk:
-      "Explicit dialect detector (ESL, Hinglish, Academic, Technical) with prior adjustment & published subgroup FPR",
-    gptZero: "General ESL guidance",
-    turnitin: "Internal threshold suppression (<20% caveats)",
-    originalityAi: "Not published per dialect",
-    copyleaks: "Multi-language models",
-    hive: "Not published per dialect",
+    capability: "Language and subgroup validation",
+    aiInk: "A descriptive language/context profile is shown; no subgroup result is claimed without a measured evaluation.",
+    gptZero: "Use the current model card’s language, domain, and length-specific results.",
+    turnitin: "Language support and qualifying-text rules vary; see current file requirements.",
+    originalityAi: "Language coverage and performance vary; consult current model notes.",
+    copyleaks: "Language and explanation coverage differ; consult current API documentation.",
+    hive: "Coverage depends on the model and service configured by the operator.",
   },
   {
-    capability: "Sentence & token-level causal attributions",
-    aiInk:
-      "Per-sentence perplexity/burstiness/curvature/stylometry bars, plain-language reasons & trigger tokens",
-    gptZero: "Sentence highlights + impact tags",
-    turnitin: "Sentence highlights",
-    originalityAi: "Sentence color highlights",
-    copyleaks: "Phrase & sentence highlights",
-    hive: "Chunk/document level",
+    capability: "Passage-level report navigation",
+    aiInk: "Sentence-level writing-pattern indicators and reason cues; these are associations, not causal proof.",
+    gptZero: "See current report documentation for its interactive output.",
+    turnitin: "Its AI Writing Report links detected passages to locations in the submission.",
+    originalityAi: "Its current product documentation describes passage highlights.",
+    copyleaks: "Its API documents section-level classifications and explanations.",
+    hive: "Depends on the configured API response schema.",
   },
   {
-    capability: "Adversarial homoglyph & humanizer audit",
-    aiInk:
-      "Detects Cyrillic/Greek/math lookalikes, ZWSP/bidi controls, punctuation jitter & synonym-swap humanizers",
-    gptZero: "Limited paraphrase alerts",
-    turnitin: "Paraphrase & word-replacement flags",
-    originalityAi: "Paraphrase robustness model",
-    copyleaks: "Unicode & paraphrase checks",
-    hive: "Minimal transparency",
+    capability: "Text manipulation and source comparison",
+    aiInk: "Separate Unicode/integrity checks plus matches against sources listed in the report; no claim to detect every humanizer.",
+    gptZero: "Feature coverage depends on the current product and scan mode.",
+    turnitin: "Current documentation describes AI paraphrase and bypasser categories.",
+    originalityAi: "Consult current model notes for supported inputs and features.",
+    copyleaks: "Its API documents manipulation alerts and source matching features.",
+    hive: "Depends on the configured product and API.",
   },
   {
-    capability: "Integrated plagiarism, paraphrase, citations & DOIs",
-    aiInk:
-      "8-word exact shingling + skip-bigram/IDF paraphrase matching + Crossref DOI audit + private 20-source index",
-    gptZero: "Separate add-on plagiarism",
-    turnitin: "Full institutional repository",
-    originalityAi: "Web plagiarism scan",
-    copyleaks: "Web + institutional repositories",
-    hive: "AI detection focus",
-  },
-  {
-    capability: "Cryptographic SHA-256 share verification & QR PDF",
-    aiInk:
-      "Tamper-evident public /ink/verify/[token] badge + QR-embedded forensic PDF dossier",
-    gptZero: "Shareable report link",
-    turnitin: "LMS export",
-    originalityAi: "Shareable link",
-    copyleaks: "PDF & share link",
-    hive: "API JSON only",
+    capability: "Evaluation and source-access scope",
+    aiInk: "Corpus-scoped detector tests plus independent source-match and reference checks; AI Ink has no Turnitin repository access.",
+    gptZero: "Vendor-published evaluations are version and corpus specific; not measured by AI Ink.",
+    turnitin: "Vendor guidance is not a shared benchmark with AI Ink.",
+    originalityAi: "Vendor-published studies are not an apples-to-apples AI Ink comparison.",
+    copyleaks: "Vendor-published evaluations are not a shared benchmark with AI Ink.",
+    hive: "No directly comparable Syaahii evaluation is available.",
   },
 ];
 
@@ -114,7 +101,7 @@ function num(v: number | null | undefined, digits = 3): string {
   return v.toFixed(digits);
 }
 
-function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
+function ScoreLabelDiagnostic({ bins }: { bins: BenchmarkReliabilityBin[] }) {
   const [activeBin, setActiveBin] = useState<BenchmarkReliabilityBin | null>(
     () => bins.find((b) => b.count > 0) || bins[0] || null,
   );
@@ -137,12 +124,12 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
 
   const populated = bins
     .filter((b) => b.count > 0)
-    .sort((a, b) => a.avgConfidence - b.avgConfidence);
+    .sort((a, b) => a.avgScore - b.avgScore);
 
   const polylinePoints = populated
     .map(
       (b) =>
-        `${toX(b.avgConfidence).toFixed(1)},${toY(b.empiricalAccuracy).toFixed(1)}`,
+        `${toX(b.avgScore).toFixed(1)},${toY(b.aiLabelShare).toFixed(1)}`,
     )
     .join(" ");
 
@@ -153,7 +140,7 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
           className="ink-reliability-svg"
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label="10-bin calibration reliability diagram plotting predicted confidence against empirical accuracy"
+          aria-label="Score-bin diagnostic comparing mean uncalibrated score with the positive-label share in this evaluation corpus"
         >
           {[0, 0.2, 0.4, 0.6, 0.8, 1].map((tick) => {
             const x = toX(tick);
@@ -198,21 +185,11 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
             );
           })}
 
-          <line
-            x1={toX(0)}
-            y1={toY(0)}
-            x2={toX(1)}
-            y2={toY(1)}
-            stroke="#5d665f"
-            strokeWidth="1.5"
-            strokeDasharray="5 4"
-          />
-
           {bins.map((b) => {
             if (b.count === 0) return null;
             const bw = plotW / Math.max(1, bins.length);
             const bx = padL + b.binIndex * bw + 3;
-            const by = toY(b.empiricalAccuracy);
+            const by = toY(b.aiLabelShare);
             const bh = height - padB - by;
             const isActive = activeBin?.binIndex === b.binIndex;
             return (
@@ -242,8 +219,8 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
           )}
 
           {populated.map((b) => {
-            const cx = toX(b.avgConfidence);
-            const cy = toY(b.empiricalAccuracy);
+            const cx = toX(b.avgScore);
+            const cy = toY(b.aiLabelShare);
             const isActive = activeBin?.binIndex === b.binIndex;
             return (
               <circle
@@ -256,7 +233,7 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
                 strokeWidth="2.5"
                 tabIndex={0}
                 role="button"
-                aria-label={`Bin ${b.binIndex + 1}: ${Math.round(b.lower * 100)} to ${Math.round(b.upper * 100)} percent, ${b.count} samples, accuracy ${pct(b.empiricalAccuracy)}`}
+                aria-label={`Bin ${b.binIndex + 1}: score ${Math.round(b.lower * 100)} to ${Math.round(b.upper * 100)} out of 100, ${b.count} samples, AI-labeled share ${pct(b.aiLabelShare)}`}
                 onMouseEnter={() => setActiveBin(b)}
                 onFocus={() => setActiveBin(b)}
                 onClick={() => setActiveBin(b)}
@@ -273,7 +250,7 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
             fill="#202d40"
             fontWeight="600"
           >
-            Predicted AI Confidence
+            Mean normalized score (0–100)
           </text>
           <text
             x={14}
@@ -284,16 +261,17 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
             fontWeight="600"
             transform={`rotate(-90 14 ${padT + plotH / 2})`}
           >
-            Empirical AI Frequency
+            AI-labeled sample share
           </text>
         </svg>
       </div>
 
       <div className="ink-bench-card">
-        <h3 style={{ marginTop: 0 }}>10-Bin Reliability Inspector</h3>
+        <h3 style={{ marginTop: 0 }}>10-bin score/label diagnostic</h3>
         <p className="ink-note">
-          Points along the dashed diagonal indicate perfectly calibrated
-          probabilities. Hover or select any bin to inspect its empirical error.
+          This compares uncalibrated 0–100 scores with the share of AI-labeled
+          samples in each bin. It is not a probability calibration curve and
+          does not predict authorship for an individual document.
         </p>
         {activeBin ? (
           <div className="ink-batch-stats" style={{ marginTop: 14, marginBottom: 0 }}>
@@ -301,7 +279,7 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
               <span>Bin #{activeBin.binIndex + 1} range</span>
               <strong>
                 {Math.round(activeBin.lower * 100)}–
-                {Math.round(activeBin.upper * 100)}%
+                {Math.round(activeBin.upper * 100)} / 100
               </strong>
             </div>
             <div className="ink-batch-stat-card">
@@ -309,19 +287,19 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
               <strong>{activeBin.count}</strong>
             </div>
             <div className="ink-batch-stat-card">
-              <span>Mean predicted conf.</span>
-              <strong>{pct(activeBin.avgConfidence)}</strong>
+              <span>Mean score (/100)</span>
+              <strong>{Math.round(activeBin.avgScore * 100)}/100</strong>
             </div>
             <div className="ink-batch-stat-card">
-              <span>Empirical accuracy</span>
-              <strong>{pct(activeBin.empiricalAccuracy)}</strong>
+              <span>AI-labeled share</span>
+              <strong>{pct(activeBin.aiLabelShare)}</strong>
             </div>
             <div className="ink-batch-stat-card">
-              <span>Calibration gap</span>
+              <span>Score-label gap</span>
               <strong>
                 {(
                   Math.abs(
-                    activeBin.empiricalAccuracy - activeBin.avgConfidence,
+                    activeBin.aiLabelShare - activeBin.avgScore,
                   ) * 100
                 ).toFixed(1)}{" "}
                 pts
@@ -329,7 +307,7 @@ function ReliabilityDiagram({ bins }: { bins: BenchmarkReliabilityBin[] }) {
             </div>
           </div>
         ) : (
-          <p className="ink-note">No populated calibration bins recorded yet.</p>
+          <p className="ink-note">No score bins were recorded for this snapshot.</p>
         )}
       </div>
     </div>
@@ -433,16 +411,16 @@ export default function InkBenchmarksPage() {
     <div className="ink-page ink-page--wide">
       <div className="ink-lead ink-composer-lead" data-ink-reveal>
         <div>
-          <p className="ink-kicker">PUBLIC ACCURACY &amp; FAIRNESS PORTAL</p>
+          <p className="ink-kicker">PUBLIC EVALUATION NOTES</p>
           <h1>
             Measured benchmarks.
             <br />
             <span>Zero black-box claims.</span>
           </h1>
           <p>
-            Real measured AUROC, 10-bin calibration error (ECE), false-positive
-            rates across ESL &amp; Hinglish dialects, and adversarial evasion
-            robustness.
+            Corpus-specific discrimination and error measurements. AI Ink has
+            not been tested head-to-head against GPTZero, Turnitin,
+            Originality.ai, or Copyleaks.
           </p>
         </div>
         <div className="ink-chip-row">
@@ -478,7 +456,7 @@ export default function InkBenchmarksPage() {
                   <ShieldAlert size={14} />
                 )}
                 {isMeasured
-                  ? `Measured Snapshot (${snapshot.sampleCount} samples: ${snapshot.humanCount} human / ${snapshot.aiCount} AI)`
+                ? `Corpus snapshot (${snapshot.sampleCount} samples: ${snapshot.humanCount} human / ${snapshot.aiCount} AI)`
                   : "Baseline Snapshot Pending Evaluation Run"}
               </span>
               <span className="ink-tag" data-tone="info">
@@ -498,6 +476,14 @@ export default function InkBenchmarksPage() {
               {TIER_DESCRIPTIONS[snapshot.detectorTier]}
               {data?.note ? ` — ${data.note}` : ""}
             </p>
+            {isMeasured && (
+              <p className="ink-small-print" style={{ marginTop: 8 }}>
+                Metrics apply only to <strong>{snapshot.corpusName}</strong>,
+                this detector tier and the recorded threshold. They do not
+                predict performance on every language or assignment and are
+                not a comparison with another vendor.
+              </p>
+            )}
           </div>
 
           {!isMeasured ? (
@@ -520,7 +506,7 @@ export default function InkBenchmarksPage() {
                     <strong>{num(snapshot.overall.auroc)}</strong>
                   </div>
                   <div className="ink-batch-stat-card">
-                    <span>Macro / Binary F1</span>
+                    <span>Binary F1</span>
                     <strong>{pct(snapshot.overall.f1)}</strong>
                   </div>
                   <div className="ink-batch-stat-card">
@@ -532,8 +518,8 @@ export default function InkBenchmarksPage() {
                     <strong>{pct(snapshot.overall.tprAt5Fpr)}</strong>
                   </div>
                   <div className="ink-batch-stat-card">
-                    <span>ECE (10-Bin Error)</span>
-                    <strong>{num(snapshot.overall.ece)}</strong>
+                    <span>Mean score-label gap</span>
+                    <strong>{num(snapshot.overall.scoreLabelGap * 100, 1)} pts</strong>
                   </div>
                 </div>
 
@@ -554,22 +540,16 @@ export default function InkBenchmarksPage() {
                     Overall FPR: <strong>{pct(snapshot.overall.fpr)}</strong>
                   </span>
                   <span className="ink-tag">
-                    Decision Threshold:{" "}
-                    <strong>{Math.round(snapshot.overall.threshold)}%</strong>
+                    Score threshold:{" "}
+                    <strong>{Math.round(snapshot.overall.threshold)}/100</strong>
                   </span>
-                  {snapshot.overall.brierScore !== undefined && (
-                    <span className="ink-tag">
-                      Brier Score:{" "}
-                      <strong>{num(snapshot.overall.brierScore)}</strong>
-                    </span>
-                  )}
                 </div>
               </section>
 
               {snapshot.reliabilityBins.length > 0 && (
                 <section style={{ marginTop: 28 }}>
-                  <h2>Calibration &amp; Reliability Curve (10 Bins)</h2>
-                  <ReliabilityDiagram bins={snapshot.reliabilityBins} />
+                  <h2>Score-to-label diagnostic (10 bins)</h2>
+                  <ScoreLabelDiagnostic bins={snapshot.reliabilityBins} />
                 </section>
               )}
 
@@ -577,7 +557,7 @@ export default function InkBenchmarksPage() {
                 <section style={{ marginTop: 32 }}>
                   <h2>
                     <Scale size={20} style={{ verticalAlign: "-3px" }} />{" "}
-                    Dialect &amp; ESL Fairness Guardrails
+                    Subgroup error rates in this corpus
                   </h2>
                   <div className="ink-batch-stats" style={{ marginTop: 12 }}>
                     <div className="ink-batch-stat-card">
@@ -674,16 +654,15 @@ export default function InkBenchmarksPage() {
       <section style={{ marginTop: 38 }}>
         <h2>Capability &amp; Transparency Matrix</h2>
         <p className="ink-note">
-          Architectural comparison of transparency guarantees, dialect fairness,
-          and forensic reporting features (never claiming unverified competitor
-          test percentages).
+          Publicly described capabilities and result limits. These are not
+          head-to-head performance tests against other vendors.
         </p>
         <div className="ink-table-scroll" style={{ marginTop: 14 }}>
           <table className="ink-batch-table">
             <thead>
               <tr>
                 <th>Capability</th>
-                <th>AI Ink 3.0</th>
+                <th>AI Ink 3.1</th>
                 <th>GPTZero</th>
                 <th>Turnitin</th>
                 <th>Originality.ai</th>
@@ -709,6 +688,12 @@ export default function InkBenchmarksPage() {
           </table>
         </div>
       </section>
+
+      <p className="ink-small-print" style={{ marginTop: 12 }}>
+        Vendor feature summaries below are based on current public product
+        documentation. They are not a head-to-head accuracy comparison;
+        implementations and performance vary by version, language, and text type.
+      </p>
 
       {/* Public Benchmark Harness */}
       <section className="ink-signal-row" style={{ marginTop: 34 }}>

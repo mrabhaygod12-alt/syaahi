@@ -69,7 +69,7 @@ type LayerMode = "all" | "ai" | "sources" | "citations" | "integrity";
 
 const TABS: Array<[Tab, string]> = [
   ["proof", "Document & Heatmap"],
-  ["signals", "AI Signals & Calibration"],
+  ["signals", "Writing-pattern signals"],
   ["sources", "Sources & Paraphrases"],
   ["citations", "References & DOIs"],
   ["coverage", "Integrity & Dossier"],
@@ -90,17 +90,17 @@ const CANONICAL_SIGNALS: Array<{
 }> = [
   {
     id: "perplexity-burstiness",
-    name: "Perplexity & Burstiness",
+    name: "Compression, Surprisal & Sentence Variation",
     category: "statistical",
   },
   {
     id: "cross-perplexity-binoculars",
-    name: "Binoculars Cross-Perplexity",
+    name: "External Cross-Model Detector",
     category: "neural",
   },
   {
     id: "probability-curvature",
-    name: "Fast-DetectGPT Curvature",
+    name: "External Curvature Detector",
     category: "curvature",
   },
   {
@@ -135,15 +135,16 @@ const DIALECT_LABELS: Record<DialectProfile, string> = {
 };
 
 const TIER_LABELS: Record<DetectorTier, string> = {
-  "ensemble-neural-calibrated": "Neural + Calibrated Ensemble",
-  "ensemble-statistical-llm": "Statistical + LLM Forensic",
+  "ensemble-neural-heuristic": "External neural + local heuristic signals",
+  "ensemble-neural-calibrated": "Legacy neural + local signals",
+  "ensemble-statistical-llm": "Statistical + AI Critique",
   "statistical-stylometry": "Local Statistical & Stylometry",
 };
 
 const BAND_LABELS: Record<AiBand, string> = {
-  "human-likely": "Human-likely (0–35%)",
-  uncertain: "Uncertain / Mixed (35–65%)",
-  "ai-likely": "AI-likely (65–100%)",
+  "human-likely": "Lower pattern signal (0–35)",
+  uncertain: "Mixed / inconclusive (35–65)",
+  "ai-likely": "Higher pattern signal (65–100)",
   insufficient: "Insufficient sample",
 };
 
@@ -180,11 +181,9 @@ function formatMetricValue(v: number): string {
 function AiGaugeRing({
   score,
   band,
-  ci,
 }: {
   score: number | null;
   band: AiBand | "legacy";
-  ci?: [number, number];
 }) {
   const r = 60;
   const circ = 2 * Math.PI * r;
@@ -192,13 +191,7 @@ function AiGaugeRing({
     score === null ? 0 : Math.max(0, Math.min(100, Math.round(score)));
   const fillOffset = circ * (1 - pct / 100);
 
-  const ciLow = ci ? Math.max(0, Math.min(100, ci[0])) : 0;
-  const ciHigh = ci ? Math.max(ciLow, Math.min(100, ci[1])) : 0;
-  const ciLen = ((ciHigh - ciLow) / 100) * circ;
-  const ciOffset = circ - (ciLow / 100) * circ;
-
   const bandAttr: AiBand = band === "legacy" ? "insufficient" : band;
-  const ciStroke = BAND_COLORS[bandAttr];
 
   return (
     <div
@@ -207,26 +200,12 @@ function AiGaugeRing({
       role="img"
       aria-label={
         score === null
-          ? "AI authorship score not measured in legacy snapshot"
-          : `AI authorship probability ${pct} percent, ${BAND_LABELS[bandAttr]}`
+          ? "No current writing-pattern score is available"
+          : `AI writing-pattern score ${pct} out of 100; this is not a probability or a percentage of AI-written text. ${BAND_LABELS[bandAttr]}`
       }
     >
       <svg viewBox="0 0 156 156" aria-hidden="true">
         <circle className="ink-gauge-ring-track" cx="78" cy="78" r={r} />
-        {score !== null && ci && ciLen > 1 && (
-          <circle
-            cx="78"
-            cy="78"
-            r={r}
-            fill="none"
-            stroke={ciStroke}
-            strokeOpacity="0.22"
-            strokeWidth="17"
-            strokeLinecap="round"
-            strokeDasharray={`${ciLen.toFixed(2)} ${circ.toFixed(2)}`}
-            strokeDashoffset={ciOffset.toFixed(2)}
-          />
-        )}
         {score !== null && (
           <circle
             className="ink-gauge-ring-fill"
@@ -239,8 +218,8 @@ function AiGaugeRing({
         )}
       </svg>
       <div className="ink-gauge-center">
-        <strong>{score === null ? "—" : `${pct}%`}</strong>
-        <span>AI SIGNAL</span>
+        <strong>{score === null ? "—" : `${pct}/100`}</strong>
+        <span>PATTERN SIGNAL</span>
       </div>
     </div>
   );
@@ -794,7 +773,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
             data-band={bandAttr}
             data-selected={activeSentence?.id === s.id ? "true" : "false"}
             style={dimmed ? { opacity: 0.42 } : undefined}
-            aria-label={`Sentence ${s.index + 1}${ai ? `, ${Math.round(s.aiProbability)}% AI signal` : ""}`}
+            aria-label={`Sentence ${s.index + 1}${ai ? `, ${Math.round(s.aiProbability)} out of 100 writing-pattern signal` : ""}`}
             onMouseEnter={() => setHoveredSentenceId(s.id)}
             onMouseLeave={() =>
               setHoveredSentenceId((prev) => (prev === s.id ? null : prev))
@@ -869,8 +848,11 @@ export default function InkReportView({ report }: { report: InkReport }) {
       const a = document.createElement("a");
       a.href = url;
       a.download = "ai-ink-integrity-report.pdf";
+      a.hidden = true;
+      document.body.appendChild(a);
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) {
       setError(e instanceof Error ? e.message : "PDF export failed.");
     } finally {
@@ -1060,13 +1042,12 @@ export default function InkReportView({ report }: { report: InkReport }) {
       </header>
 
       {/* Dual-Axis Hero Verdict Panel */}
-      <section className="ink-hero-grid" aria-label="Dual-axis forensic verdict">
+      <section className="ink-hero-grid" aria-label="Writing-pattern and source overview">
         <div className="ink-gauge-card">
           <div style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
             <AiGaugeRing
-              score={ai ? ai.overallScore : null}
+              score={ai && ai.band !== "insufficient" ? ai.overallScore : null}
               band={ai ? ai.band : "legacy"}
-              ci={ai?.confidenceInterval}
             />
             <div style={{ flex: "1 1 200px", minWidth: 0 }}>
               <div className="ink-chip-row">
@@ -1078,29 +1059,23 @@ export default function InkReportView({ report }: { report: InkReport }) {
                     ? BAND_LABELS[ai.band]
                     : "Not measured (legacy snapshot)"}
                 </span>
-                {ai && (
-                  <span className="ink-count">
-                    95% CI [{Math.round(ai.confidenceInterval[0])}%–
-                    {Math.round(ai.confidenceInterval[1])}%]
-                  </span>
-                )}
               </div>
               <h2 style={{ margin: "12px 0 6px", fontSize: 19 }}>
                 {ai
                   ? ai.verdictLabel
-                  : "AI authorship signals require an AI Ink 3.0 scan"}
+                  : "Writing-pattern signals require a supported report version"}
               </h2>
               <p className="ink-note" style={{ margin: 0 }}>
                 {ai
                   ? ai.summary
-                  : "This report was saved before the calibrated AI ensemble was connected. Re-run the draft to inspect perplexity, burstiness, and token-level heatmaps."}
+                  : "This report predates the AI writing-pattern review. Re-run the draft to inspect its current signals and source evidence."}
               </p>
             </div>
           </div>
 
           <div className="ink-chip-row">
             <span className="ink-tag" data-tone="info">
-              Dialect:{" "}
+              Writing context:{" "}
               {DIALECT_LABELS[ai?.dialectDetected || report.dialect || "auto"]}
             </span>
             {ai && (
@@ -1164,7 +1139,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
             </div>
             <p>
               {ai?.disclaimer ||
-                "AI authorship and source similarity are probabilistic forensic evidence for human review—not automated misconduct determinations."}
+                "Writing-pattern signals and source matches are limited evidence for human review; they do not determine authorship or misconduct."}
             </p>
           </div>
         </div>
@@ -1179,16 +1154,36 @@ export default function InkReportView({ report }: { report: InkReport }) {
 
       <section className="ink-match-groups" aria-label="Match groups">
         {groups.map((g) => (
-          <div key={g.id}>
+          <button
+            key={g.id}
+            type="button"
+            aria-label={`Open ${g.count} passages: ${g.label}`}
+            onClick={() => {
+              const firstFinding = findings.find((finding) => finding.group === g.id);
+              if (!firstFinding) {
+                setTab("sources");
+                return;
+              }
+              setTab("proof");
+              setLayer("sources");
+              setSelectedFindingId(firstFinding.id);
+              window.requestAnimationFrame(() =>
+                window.requestAnimationFrame(() =>
+                  jumpToOffset(firstFinding.start, firstFinding.end),
+                ),
+              );
+            }}
+          >
             <strong>{g.count}</strong>
             <span>{g.label}</span>
-          </div>
+            <small>Open passages</small>
+          </button>
         ))}
       </section>
 
       <p className="ink-small-print">
         Exact-match groups count passages in compared sources. Paraphrase
-        candidates and AI probability signals are evaluated separately and never
+            candidates and AI writing-pattern signals are evaluated separately and never
         inflate exact source similarity.
       </p>
 
@@ -1298,13 +1293,13 @@ export default function InkReportView({ report }: { report: InkReport }) {
               aria-label="Heatmap legend"
             >
               <span className="ink-band-pill" data-band="human-likely">
-                0–35% Human-likely
+                0–35 Lower pattern signal
               </span>
               <span className="ink-band-pill" data-band="uncertain">
                 35–65% Uncertain
               </span>
               <span className="ink-band-pill" data-band="ai-likely">
-                65–100% AI-likely
+                65–100 Higher pattern signal
               </span>
               <span className="ink-tag">[S#] Exact source</span>
               <span className="ink-tag" data-tone="warn">
@@ -1326,8 +1321,8 @@ export default function InkReportView({ report }: { report: InkReport }) {
                   </small>
                 </div>
                 <p className="ink-small-print">
-                  Click any sentence to inspect perplexity, curvature, causal
-                  reasons, trigger tokens, and matching sources.
+                  Click any sentence to inspect compression and style cues,
+                  configured detector output, trigger spans, and matching sources.
                 </p>
                 <div className="ink-review-manuscript">
                   {renderedParagraphs.map(({ paragraph, nodes }) => (
@@ -1347,7 +1342,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
                             className="ink-band-pill"
                             data-band={paragraph.band}
                           >
-                            {Math.round(paragraph.aiProbability)}% AI
+                            {Math.round(paragraph.aiProbability)}/100 pattern signal
                           </span>
                           <span className="ink-count">
                             {paragraph.words} words
@@ -1383,7 +1378,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
                         data-band={ai ? activeSentence.band : "insufficient"}
                       >
                         {ai
-                          ? `${Math.round(activeSentence.aiProbability)}% AI`
+                          ? `${Math.round(activeSentence.aiProbability)}/100 signal`
                           : "Legacy"}
                       </span>
                     </div>
@@ -1392,11 +1387,11 @@ export default function InkReportView({ report }: { report: InkReport }) {
                       <div style={{ display: "grid", gap: 10 }}>
                         {[
                           [
-                            "Perplexity proxy",
+                            "Compression / surprisal proxy",
                             activeSentence.perplexityProxy,
                           ],
                           [
-                            "Burstiness delta",
+                            "Sentence cadence",
                             activeSentence.burstinessDelta,
                           ],
                           [
@@ -1627,7 +1622,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
                             onClick={() => scrollToSentence(s.id)}
                           >
                             <b style={{ color: BAND_COLORS[s.band] }}>
-                              {Math.round(s.aiProbability)}%
+                              {Math.round(s.aiProbability)}/100
                             </b>
                             <span>{s.text.slice(0, 86)}…</span>
                             <small>Sentence #{s.index + 1}</small>
@@ -1655,15 +1650,16 @@ export default function InkReportView({ report }: { report: InkReport }) {
           </>
         )}
 
-        {/* TAB 2: AI Signals & Calibration */}
+        {/* TAB 2: AI writing-pattern signals */}
         {tab === "signals" && (
           <>
-            <h2>AI Detector Ensemble &amp; Calibration</h2>
+            <h2>AI writing-pattern signals</h2>
             {ai ? (
               <>
                 <p className="ink-note">
-                  Each independent detector contributes a calibrated probability
-                  weighted by signal availability and document length.
+                  Values are 0–100 pattern signals. They are not calibrated
+                  probabilities and do not estimate the share of words written
+                  by AI. Review each signal’s status and limitations.
                 </p>
                 <div className="ink-signal-table">
                   {displaySignals.map((sig) => {
@@ -1702,11 +1698,10 @@ export default function InkReportView({ report }: { report: InkReport }) {
                           </div>
                           <div style={{ textAlign: "right" }}>
                             <strong style={{ fontSize: 22 }}>
-                              {pct !== null ? `${pct}%` : "N/A"}
+                              {pct !== null ? `${pct}/100` : "N/A"}
                             </strong>
                             <div className="ink-count">
-                              Weight {Math.round(sig.weight * 100)}% · Conf.{" "}
-                              {Math.round(sig.confidence * 100)}%
+                              Ensemble weight {Math.round(sig.weight * 100)}%
                             </div>
                           </div>
                         </div>
@@ -1735,32 +1730,31 @@ export default function InkReportView({ report }: { report: InkReport }) {
                 </div>
 
                 <h2 style={{ marginTop: 32 }}>
-                  Calibration &amp; Dialect Fairness
+                  Score method &amp; writing context
                 </h2>
                 <div className="ink-coverage-grid">
                   <article>
                     <span className="ink-tag" data-tone="info">
-                      {ai.calibration.method}
+                      {ai.calibration.empiricallyValidated
+                        ? ai.calibration.method
+                        : "Uncalibrated pattern score"}
                     </span>
-                    <h3>Temperature &amp; Error Bounds</h3>
+                    <h3>How to read the result</h3>
                     <p>
-                      Temperature scaling (
-                      {ai.calibration.temperature.toFixed(2)}) and 10-bin
-                      Expected Calibration Error (ECE{" "}
-                      {ai.calibration.ece.toFixed(3)}) keep confidence bounds
-                      aligned with empirical probabilities at a target{" "}
-                      {(ai.calibration.targetFpr * 100).toFixed(1)}%
-                      false-positive rate.
+                      The score combines weighted statistical and writing-style
+                      signals. It is not independently calibrated for this
+                      document and has not been validated to match Turnitin,
+                      GPTZero, Originality.ai, or Copyleaks. The band is a
+                      display category for this uncalibrated score; it is not a
+                      statistical confidence interval or finding of authorship.
                     </p>
                     <small>
-                      Dialect fairness adjustment:{" "}
-                      {ai.calibration.fairnessAdjustment >= 0 ? "+" : ""}
-                      {ai.calibration.fairnessAdjustment.toFixed(1)} pts (
-                      {DIALECT_LABELS[ai.dialectDetected]})
+                      Writing context: {DIALECT_LABELS[ai.dialectDetected]}. It
+                      is descriptive and does not change the score.
                     </small>
                   </article>
                   <article>
-                    <span className="ink-tag">Calibration Notes</span>
+                    <span className="ink-tag">Signal notes</span>
                     <h3>Interpretive Safeguards</h3>
                     <ul
                       style={{
@@ -1777,7 +1771,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
                   </article>
                 </div>
 
-                <h2>Paragraph Risk Profile</h2>
+                <h2>Paragraph pattern-signal profile</h2>
                 <div className="ink-signal-table">
                   {paragraphs.map((p) => (
                     <article className="ink-signal-row" key={p.id}>
@@ -1789,7 +1783,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
                               className="ink-band-pill"
                               data-band={p.band}
                             >
-                              {Math.round(p.aiProbability)}% AI
+                              {Math.round(p.aiProbability)}/100 pattern signal
                             </span>
                             <span className="ink-count">{p.words} words</span>
                           </div>
@@ -1812,7 +1806,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
                 <Sparkles size={26} />
                 <strong>Legacy report snapshot</strong>
                 <p>
-                  This snapshot predates AI Ink 3.0’s calibrated AI ensemble.
+                  This snapshot predates the current AI writing-pattern review.
                   Supporting stylometry metrics remain below.
                 </p>
               </div>
@@ -2342,7 +2336,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
             <p className="ink-note">
               Manual lookups open external academic repositories in a new tab.{" "}
               <Link href="/ink/benchmarks">
-                View accuracy &amp; calibration benchmarks
+              View the in-product benchmark and its limits
               </Link>
               {" · "}
               <Link href="/ink/how-it-works">Read full methodology</Link>.
@@ -2563,7 +2557,7 @@ export default function InkReportView({ report }: { report: InkReport }) {
       >
         <p className="ink-note">
           Generate a tamper-evident verification link containing the SHA-256
-          text hash, calibrated AI band &amp; CI, source similarity %, and
+          text hash, AI-pattern signal band and heuristic range, source similarity %, and
           timestamp. Your account email and private sources are never exposed.
         </p>
 

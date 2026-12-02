@@ -29,15 +29,15 @@ const PAGE_SIZE = 12;
 
 const BAND_FILTERS: Array<[BandFilter, string]> = [
   ["all", "All"],
-  ["ai-likely", "AI-likely"],
+  ["ai-likely", "Higher pattern signal"],
   ["uncertain", "Uncertain"],
-  ["human-likely", "Human-likely"],
+  ["human-likely", "Lower pattern signal"],
 ];
 
 const BAND_TEXT: Record<AiBand, string> = {
-  "human-likely": "Human-likely",
+  "human-likely": "Lower pattern signal",
   uncertain: "Uncertain",
-  "ai-likely": "AI-likely",
+  "ai-likely": "Higher pattern signal",
   insufficient: "Insufficient",
 };
 

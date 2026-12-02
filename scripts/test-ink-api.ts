@@ -48,6 +48,7 @@ async function main() {
     const shareApi = await import("../app/api/ink/share/route");
     const verifyApi = await import("../app/api/ink/verify/route");
     const benchmarksApi = await import("../app/api/ink/benchmarks/route");
+    const termsApi = await import("../app/api/ink/terms/route");
 
     const { officeText } = await import("../lib/intake/office");
     await assert.rejects(
@@ -158,11 +159,77 @@ async function main() {
 
     // --------------------------------------------------------- 1. Auth & 0-credit 402 gates
     assert.equal((await api.GET(req(""))).status, 401);
+    assert.equal((await termsApi.GET(req("", undefined, "/terms"))).status, 401);
     assert.equal((await batchApi.GET(req("", undefined, "/batch"))).status, 401);
     assert.equal((await batchApi.POST(req("", { items: [] }, "/batch"))).status, 401);
     assert.equal((await compareApi.POST(req("", { leftId: "a", rightId: "b" }, "/compare"))).status, 401);
     assert.equal((await shareApi.POST(req("", { reportId: "a" }, "/share"))).status, 401);
     assert.equal((await shareApi.DELETE(req("", undefined, "/share?reportId=a", "DELETE"))).status, 401);
+
+    const termsBefore = await termsApi.GET(req(cookies[0], undefined, "/terms"));
+    assert.equal(termsBefore.status, 200);
+    const currentTerms = await termsBefore.json();
+    assert.equal(currentTerms.accepted, false);
+    assert.match(currentTerms.contentHash, /^[a-f0-9]{64}$/);
+    assert.equal(
+      (
+        await api.POST(
+          req(cookies[0], {
+            text: "x".repeat(300),
+            requestId: "blocked-before-terms",
+          }),
+        )
+      ).status,
+      428,
+      "single scan must be blocked before current terms are accepted",
+    );
+    assert.equal(
+      (
+        await batchApi.POST(
+          req(
+            cookies[0],
+            { items: [{ title: "Blocked", text: "x".repeat(300) }] },
+            "/batch",
+          ),
+        )
+      ).status,
+      428,
+      "batch analysis must be blocked before terms are accepted",
+    );
+    assert.equal(
+      (
+        await termsApi.POST(
+          req(
+            cookies[0],
+            {
+              accept: true,
+              version: "outdated-version",
+              contentHash: currentTerms.contentHash,
+            },
+            "/terms",
+          ),
+        )
+      ).status,
+      409,
+      "stale terms version must not be accepted",
+    );
+    for (const cookie of cookies) {
+      const accepted = await termsApi.POST(
+        req(
+          cookie,
+          {
+            accept: true,
+            version: currentTerms.version,
+            contentHash: currentTerms.contentHash,
+          },
+          "/terms",
+        ),
+      );
+      assert.equal(accepted.status, 200, await accepted.clone().text());
+      const record = await accepted.json();
+      assert.equal(record.accepted, true);
+      assert.ok(Date.parse(record.acceptedAt));
+    }
 
     const zeroPost = await api.POST(req(cookies[2], { text: "not paid" }));
     assert.equal(zeroPost.status, 402);
@@ -917,7 +984,7 @@ async function main() {
 
     if (replica) await (await mongo()).client.close();
     console.log(
-      `PASS AI Ink 3.0 ${replica ? "Mongo" : "SQLite"}: zero-credit 402, wallet deduction + refund + replay, active subscription, cross-workspace writer 200, multi-file PDF/DOCX/TXT batch, compare, share/verify + revocation, public benchmarks, paginated list, forensic QR PDF, and all security boundaries.`,
+      `PASS AI Ink API ${replica ? "Mongo" : "SQLite"}: zero-credit 402, wallet deduction + refund + replay, active subscription, cross-workspace writer 200, multi-file PDF/DOCX/TXT batch, compare, share/verify + revocation, public benchmarks, paginated list, forensic QR PDF, and all security boundaries.`,
     );
   } finally {
     await replica?.stop();

@@ -73,7 +73,7 @@ export default function InkReportLoader({ id }: { id: string }) {
             className={loading ? "ink-spin" : undefined}
           />
           <strong>Loading your forensic report…</strong>
-          <p>Preparing heatmap, detector calibration, and source evidence.</p>
+          <p>Preparing writing-pattern signals and source evidence.</p>
         </div>
       )}
     </div>

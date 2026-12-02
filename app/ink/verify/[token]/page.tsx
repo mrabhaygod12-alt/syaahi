@@ -16,9 +16,9 @@ import { verifyInkShare } from "../../client";
 import type { AiBand, ShareVerificationRecord } from "../../types";
 
 const BAND_LABELS: Record<AiBand, string> = {
-  "human-likely": "Human-likely (0–35%)",
-  uncertain: "Uncertain / Mixed (35–65%)",
-  "ai-likely": "AI-likely (65–100%)",
+  "human-likely": "Lower pattern signal (0–35)",
+  uncertain: "Mixed / inconclusive (35–65)",
+  "ai-likely": "Higher pattern signal (65–100)",
   insufficient: "Insufficient sample",
 };
 
@@ -83,8 +83,9 @@ export default function InkVerifyPage() {
           <span>verification.</span>
         </h1>
         <p>
-          Independently verify an AI Ink forensic report hash, calibrated AI
-          authorship confidence band, and source similarity summary.
+          Independently verify an AI Ink report hash, writing-pattern signal,
+          and source comparison summary. The writing-pattern score is not proof
+          of authorship or a calibrated probability.
         </p>
       </div>
 
@@ -160,13 +161,12 @@ export default function InkVerifyPage() {
           <div className="ink-batch-stats" style={{ marginTop: 18 }}>
             <div className="ink-batch-stat-card">
               <span>
-                AI Authorship
-                {record.ai
-                  ? ` [${Math.round(record.ai.confidenceInterval[0])}%–${Math.round(record.ai.confidenceInterval[1])}%]`
-                  : ""}
+                Writing-pattern signal
               </span>
               <strong>
-                {record.ai ? `${Math.round(record.ai.overallScore)}%` : "—"}
+                {record.ai && record.ai.band !== "insufficient"
+                  ? `${Math.round(record.ai.overallScore)}/100`
+                  : "Insufficient"}
               </strong>
             </div>
             <div className="ink-batch-stat-card">

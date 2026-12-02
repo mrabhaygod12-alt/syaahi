@@ -348,7 +348,7 @@ export function externalCoverage(): ResearchTrace[] {
       discovered: 0,
       compared: 0,
       message:
-        "No validated AI-authorship detector is connected. No AI-writing probability was calculated.",
+        "No externally validated AI detector is connected. The local writing-pattern indicator is a heuristic, not an AI-writing probability.",
     },
     {
       provider: "AI image and graph detection",

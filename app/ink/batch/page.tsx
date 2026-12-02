@@ -25,6 +25,7 @@ import {
   listInkBatches,
 } from "../client";
 import { useInkSearch } from "../InkAccess";
+import InkTermsConsent from "../InkTermsConsent";
 import type {
   AiBand,
   BatchJobItem,
@@ -62,9 +63,9 @@ const DIALECT_OPTIONS: Array<{ value: DialectProfile; label: string }> = [
 ];
 
 const BAND_LABELS: Record<AiBand, string> = {
-  "human-likely": "Human-likely",
-  uncertain: "Uncertain",
-  "ai-likely": "AI-likely",
+  "human-likely": "Lower pattern signal",
+  uncertain: "Mixed pattern signal",
+  "ai-likely": "Higher pattern signal",
   insufficient: "Insufficient",
 };
 
@@ -100,10 +101,13 @@ export default function InkBatchPage() {
   const [verifyScholarly, setVerifyScholarly] = useState(false);
   const [allowWeb, setAllowWeb] = useState(false);
   const [allowResearch, setAllowResearch] = useState(false);
-  const [useLlmForensic, setUseLlmForensic] = useState(true);
+  const [useLlmForensic, setUseLlmForensic] = useState(false);
+  const [allowExternalDetection, setAllowExternalDetection] = useState(false);
 
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsRefreshKey, setTermsRefreshKey] = useState(0);
   const [error, setError] = useState("");
 
   const [activeBatch, setActiveBatch] = useState<BatchJobReport | null>(null);
@@ -227,7 +231,7 @@ export default function InkBatchPage() {
 
   async function submitBatch() {
     const totalCount = files.length + pastedItems.length;
-    if (!totalCount || submitting) return;
+    if (!totalCount || submitting || !termsAccepted) return;
     setSubmitting(true);
     setError("");
     try {
@@ -241,6 +245,7 @@ export default function InkBatchPage() {
         form.set("allowWeb", String(allowWeb));
         form.set("allowResearch", String(allowResearch));
         form.set("useLlmForensic", String(useLlmForensic));
+        form.set("allowExternalDetection", String(allowExternalDetection));
         for (const f of files) {
           form.append("files", f);
         }
@@ -265,6 +270,7 @@ export default function InkBatchPage() {
           allowWeb,
           allowResearch,
           useLlmForensic,
+          allowExternalDetection,
           items: pastedItems.map((p) => ({
             title: p.title,
             text: p.text,
@@ -279,6 +285,10 @@ export default function InkBatchPage() {
       setFiles([]);
       setPastedItems([]);
     } catch (e) {
+      if ((e as { code?: string }).code === "INK_TERMS_REQUIRED") {
+        setTermsAccepted(false);
+        setTermsRefreshKey((value) => value + 1);
+      }
       setError(e instanceof Error ? e.message : "Could not start batch job.");
     } finally {
       setSubmitting(false);
@@ -353,6 +363,10 @@ export default function InkBatchPage() {
 
   return (
     <div className="ink-page ink-page--wide">
+      <InkTermsConsent
+        onAcceptedChange={setTermsAccepted}
+        refreshKey={termsRefreshKey}
+      />
       <div className="ink-lead ink-composer-lead" data-ink-reveal>
         <div>
           <p className="ink-kicker">BATCH DOCUMENT QUEUE</p>
@@ -363,8 +377,8 @@ export default function InkBatchPage() {
           </h1>
           <p>
             Drop up to 20 essays, manuscripts, or pasted drafts to inspect
-            cohort-wide AI probability bands, source similarity, and evasion
-            flags.
+            cohort-wide writing-pattern signals, source similarity, and
+            integrity indicators.
           </p>
         </div>
         <Link className="ink-btn ink-btn--ghost" href="/ink">
@@ -577,7 +591,7 @@ export default function InkBatchPage() {
 
           <div className="ink-field-block">
             <label className="ink-label" htmlFor="ink-batch-dialect">
-              Dialect calibration
+              Writing context profile
             </label>
             <div className="ink-select-wrap">
               <select
@@ -653,8 +667,21 @@ export default function InkBatchPage() {
 
           <label className="ink-web-toggle">
             <span>
+              <strong>External detector models</strong>
+              <small>Send document text to configured detector services</small>
+            </span>
+            <input
+              type="checkbox"
+              checked={allowExternalDetection}
+              disabled={submitting}
+              onChange={(e) => setAllowExternalDetection(e.target.checked)}
+            />
+          </label>
+
+          <label className="ink-web-toggle">
+            <span>
               <strong>LLM forensic critic</strong>
-              <small>Rubric signal when AI router is configured</small>
+              <small>Send up to 5,500 characters to the configured AI provider; its critique adds one low-weight writing-pattern signal</small>
             </span>
             <input
               type="checkbox"
@@ -667,7 +694,7 @@ export default function InkBatchPage() {
           <button
             type="button"
             className="ink-btn ink-btn--scan"
-            disabled={totalQueued === 0 || submitting}
+            disabled={totalQueued === 0 || submitting || !termsAccepted}
             onClick={submitBatch}
           >
             {submitting ? (
@@ -726,15 +753,15 @@ export default function InkBatchPage() {
               <strong>{cohortStats.total}</strong>
             </div>
             <div className="ink-batch-stat-card">
-              <span>Mean AI %</span>
+              <span>Mean pattern signal</span>
               <strong>
                 {cohortStats.meanAi !== null
-                  ? `${Math.round(cohortStats.meanAi)}%`
+                  ? `${Math.round(cohortStats.meanAi)}/100`
                   : "—"}
               </strong>
             </div>
             <div className="ink-batch-stat-card">
-              <span>AI-likely Count</span>
+              <span>Higher-signal documents</span>
               <strong>{cohortStats.aiLikelyCount}</strong>
             </div>
             <div className="ink-batch-stat-card">
@@ -756,17 +783,17 @@ export default function InkBatchPage() {
             <div style={{ display: "grid", gap: 10 }}>
               {[
                 {
-                  label: "Human-likely (0–35%)",
+                  label: "Lower pattern signal (0–35)",
                   count: cohortStats.humanLikelyCount,
                   tone: "good",
                 },
                 {
-                  label: "Uncertain / Mixed (35–65%)",
+                  label: "Mixed pattern signal (35–65)",
                   count: cohortStats.uncertainCount,
                   tone: "warn",
                 },
                 {
-                  label: "AI-likely (65–100%)",
+                  label: "Higher pattern signal (65–100)",
                   count: cohortStats.aiLikelyCount,
                   tone: "bad",
                 },
@@ -842,7 +869,7 @@ export default function InkBatchPage() {
                       type="button"
                       onClick={() => toggleSort("aiScore")}
                     >
-                      AI % <ArrowUpDown size={13} />
+                      Pattern signal <ArrowUpDown size={13} />
                     </button>
                   </th>
                   <th>
@@ -908,7 +935,7 @@ export default function InkBatchPage() {
                           className="ink-band-pill"
                           data-band={item.aiBand || "uncertain"}
                         >
-                          {Math.round(item.aiScore)}%{" "}
+                          {Math.round(item.aiScore)}/100{" "}
                           {item.aiBand ? BAND_LABELS[item.aiBand] : ""}
                         </span>
                       ) : (
@@ -983,9 +1010,9 @@ export default function InkBatchPage() {
                 </span>
                 <div>
                   <span className="ink-count">
-                    Mean AI:{" "}
+                    Mean signal:{" "}
                     {b.summary.avgAiScore !== null
-                      ? `${Math.round(b.summary.avgAiScore)}%`
+                      ? `${Math.round(b.summary.avgAiScore)}/100`
                       : "—"}
                   </span>
                 </div>

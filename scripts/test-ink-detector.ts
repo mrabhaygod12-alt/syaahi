@@ -39,7 +39,7 @@ const HINGLISH_LATIN = `Yaar kal raat humne deployment logs check kiye aur pata 
 const HINGLISH_DEVANAGARI = `आज सुबह lab में हमने database migration script चलायी और तीन index rebuild किए। Server CPU load 82% से घटकर 24% पर आ गया, लेकिन query planner अभी भी sequential scan चुन रहा था। क्योंकि table में 4.2 million rows हैं, इसलिए composite index (owner_id, created_at) जोड़ना ज़रूरी था। Testing के बाद P95 response time 18ms पर स्थिर हो गया।`;
 
 async function main() {
-  console.log("Running AI Ink 3.0 detector unit & integration suite...");
+  console.log("Running AI Ink detector unit & integration suite...");
 
   // ------------------------------------------------------------------ 1. Perplexity
   await test("perplexity.ts scores short text as skipped and unavailable", () => {
@@ -100,21 +100,21 @@ async function main() {
     );
   });
 
-  await test("stylometry.ts detects Hinglish & ESL dialects with fairness adjustments", () => {
+  await test("stylometry.ts detects writing context without applying score priors", () => {
     const dHindi = detectDialectProfile(HINGLISH_LATIN);
     assert.equal(dHindi.detected, "hinglish");
     assert.ok(dHindi.hinglishMarkerCount >= 3);
-    assert.ok(dHindi.fairnessAdjustment < 0);
+    assert.equal(dHindi.fairnessAdjustment, 0);
 
     const dDev = detectDialectProfile(HINGLISH_DEVANAGARI);
     assert.equal(dDev.detected, "hinglish");
     assert.ok(dDev.devanagariRatio >= 0.02);
-    assert.ok(dDev.fairnessAdjustment < 0);
+    assert.equal(dDev.fairnessAdjustment, 0);
 
     const dEsl = detectDialectProfile(ESL_HUMAN);
     assert.equal(dEsl.detected, "esl");
     assert.ok(dEsl.eslMarkerCount >= 2);
-    assert.ok(dEsl.fairnessAdjustment < 0);
+    assert.equal(dEsl.fairnessAdjustment, 0);
 
     const dTech = detectDialectProfile(
       "The async HTTP API endpoint validates JWT tokens via OAuth schema and updates the SQL database buffer with low latency.",
@@ -123,9 +123,10 @@ async function main() {
 
     const eslAuto = analyseStylometry(ESL_HUMAN, { dialect: "auto" });
     const eslForcedGeneral = analyseStylometry(ESL_HUMAN, { dialect: "general" });
-    assert.ok(
-      (eslAuto.signal.score ?? 100) < (eslForcedGeneral.signal.score ?? 0),
-      "ESL dialect fairness prior should reduce stylometry score vs general",
+    assert.equal(
+      eslAuto.signal.score,
+      eslForcedGeneral.signal.score,
+      "writing-context selection must not alter the stylometry score",
     );
   });
 
@@ -274,6 +275,7 @@ async function main() {
     delete process.env.HF_API_TOKEN;
 
     let failMode = false;
+    let payloadMode: "legacy" | "python" | "statistical" = "legacy";
     let requestHits = 0;
     const server = createServer((req: IncomingMessage, res: ServerResponse) => {
       requestHits += 1;
@@ -288,6 +290,78 @@ async function main() {
         return;
       }
       res.setHeader("Content-Type", "application/json");
+      if (payloadMode === "python") {
+        res.end(
+          JSON.stringify({
+            detector_tier: "ensemble-neural-calibrated",
+            signals: [
+              {
+                id: "cross-perplexity-binoculars",
+                name: "Binoculars Cross-Perplexity",
+                available: true,
+                status: "active",
+                score: 84,
+                probability: 0.84,
+                confidence: 0.9,
+                metrics: { ratio: 0.71 },
+              },
+              {
+                id: "probability-curvature",
+                name: "Fast-DetectGPT Probability Curvature",
+                available: true,
+                status: "active",
+                score: 78,
+                probability: 0.78,
+                confidence: 0.86,
+                metrics: { curvature_z: 2.31 },
+              },
+              {
+                id: "neural-classifier",
+                name: "RoBERTa / DeBERTa-v3 Classifier",
+                available: true,
+                status: "active",
+                score: 91,
+                probability: 0.91,
+                confidence: 0.88,
+                version: "deberta-v3-mock",
+              },
+              {
+                id: "stylometry-statistical",
+                name: "Statistical fallback",
+                available: true,
+                status: "active",
+                score: 97,
+                probability: 0.97,
+              },
+            ],
+            sentences: [
+              { index: 0, ai_probability: 88, probability: 0.88 },
+            ],
+            tokens: [
+              { start: 0, end: 2, text: "It", weight: 0.42, reason: "Template opener" },
+            ],
+          }),
+        );
+        return;
+      }
+      if (payloadMode === "statistical") {
+        res.end(
+          JSON.stringify({
+            signals: [
+              {
+                id: "stylometry-statistical",
+                available: true,
+                status: "active",
+                score: 97,
+                probability: 0.97,
+              },
+            ],
+            sentences: [],
+            tokens: [],
+          }),
+        );
+        return;
+      }
       res.end(
         JSON.stringify({
           binoculars: { score: 0.84, ratio: 0.71, confidence: 0.9 },
@@ -310,6 +384,15 @@ async function main() {
 
     try {
       const doc = segment(AI_BOILERPLATE);
+      const skipped = await queryNeuralBridge(
+        doc.text,
+        doc.sentences,
+        "academic",
+        false,
+      );
+      assert.equal(skipped.mlServiceAvailable, false);
+      assert.equal(requestHits, 0, "opt-out must not transmit draft text");
+
       const okRes = await queryNeuralBridge(doc.text, doc.sentences, "academic");
       assert.equal(okRes.mlServiceAvailable, true);
       assert.equal(okRes.signals[0].available, true);
@@ -319,8 +402,37 @@ async function main() {
       assert.equal(okRes.sentenceScores.get(0)?.aiProbability, 88);
       assert.equal(okRes.tokenAttributions.length, 1);
 
+      payloadMode = "python";
+      const pythonRes = await queryNeuralBridge(
+        doc.text,
+        doc.sentences,
+        "academic",
+      );
+      assert.equal(pythonRes.mlServiceAvailable, true);
+      assert.deepEqual(
+        pythonRes.signals.map((signal) => signal.score),
+        [84, 78, 91],
+        "Python signals[] payload must feed the active neural detector slots",
+      );
+      assert.equal(pythonRes.sentenceScores.get(0)?.aiProbability, 88);
+      assert.equal(pythonRes.tokenAttributions.length, 1);
+
+      payloadMode = "statistical";
+      const statisticalOnly = await queryNeuralBridge(
+        doc.text,
+        doc.sentences,
+        "academic",
+      );
+      assert.equal(
+        statisticalOnly.mlServiceAvailable,
+        false,
+        "statistical fallback alone must not be reported as a neural model",
+      );
+      assert(statisticalOnly.signals.every((signal) => !signal.available));
+
       // Trip circuit breaker: 3 consecutive failures -> 4th call blocked locally without hitting server.
       failMode = true;
+      payloadMode = "legacy";
       const hitsBeforeFailures = requestHits;
       for (let i = 0; i < 3; i += 1) {
         const failRes = await queryNeuralBridge(doc.text, doc.sentences, "academic");
@@ -349,15 +461,28 @@ async function main() {
   await test("neural-bridge.ts supports HuggingFace fallback and llm-forensic skips cleanly offline", async () => {
     const prevUrl = process.env.INK_DETECTOR_URL;
     const prevHf = process.env.HF_API_TOKEN;
+    const prevHfModel = process.env.INK_HF_MODEL;
+    const prevHfLabel = process.env.INK_HF_AI_LABEL;
     const prevFetch = globalThis.fetch;
     delete process.env.INK_DETECTOR_URL;
     process.env.HF_API_TOKEN = "hf_test_fixture_token";
+    process.env.INK_HF_MODEL = "fixture/ai-text-detector";
+    delete process.env.INK_HF_AI_LABEL;
 
-    globalThis.fetch = async () =>
-      Response.json([[{ label: "Fake", score: 0.79 }, { label: "Real", score: 0.21 }]]);
+    let fetchCount = 0;
+    globalThis.fetch = async () => {
+      fetchCount += 1;
+      return Response.json([[{ label: "Fake", score: 0.79 }, { label: "Real", score: 0.21 }]]);
+    };
 
     try {
       const doc = segment(AI_BOILERPLATE);
+      delete process.env.INK_HF_MODEL;
+      const unconfigured = await queryNeuralBridge(doc.text, doc.sentences, "general");
+      assert.equal(unconfigured.mlServiceAvailable, false);
+      assert.equal(fetchCount, 0, "a token alone must not invoke an unspecified classifier");
+
+      process.env.INK_HF_MODEL = "fixture/ai-text-detector";
       const res = await queryNeuralBridge(doc.text, doc.sentences, "general");
       assert.equal(res.mlServiceAvailable, true);
       const cls = res.signals.find((s) => s.id === "neural-classifier");
@@ -373,6 +498,10 @@ async function main() {
       else process.env.INK_DETECTOR_URL = prevUrl;
       if (prevHf === undefined) delete process.env.HF_API_TOKEN;
       else process.env.HF_API_TOKEN = prevHf;
+      if (prevHfModel === undefined) delete process.env.INK_HF_MODEL;
+      else process.env.INK_HF_MODEL = prevHfModel;
+      if (prevHfLabel === undefined) delete process.env.INK_HF_AI_LABEL;
+      else process.env.INK_HF_AI_LABEL = prevHfLabel;
     }
   });
 
@@ -389,7 +518,7 @@ async function main() {
       useLlmForensic: false,
     });
     assert.equal(shortReport.band, "insufficient");
-    assert.ok(shortReport.confidenceInterval[1] - shortReport.confidenceInterval[0] >= 20);
+    assert.equal(shortReport.confidenceInterval, undefined);
 
     const humanRep = await detectAi(HUMAN_NATIVE, { useLlmForensic: false });
     const eslRep = await detectAi(ESL_HUMAN, { useLlmForensic: false });
@@ -401,6 +530,10 @@ async function main() {
     assert.equal(hingRep.band, "human-likely", `Hinglish human got ${hingRep.overallScore}`);
     assert.equal(aiRep.band, "ai-likely", `AI boilerplate got ${aiRep.overallScore}`);
     assert.equal(aiRep.detectorTier, "statistical-stylometry");
+    assert.equal(aiRep.calibration.empiricallyValidated, false);
+    assert.equal(aiRep.confidenceInterval, undefined);
+    assert.ok(aiRep.paragraphs.every((paragraph) => paragraph.confidence === undefined));
+    assert.ok(aiRep.signals.every((signal) => signal.confidence === undefined));
 
     const activeWeightSum = aiRep.signals
       .filter((s) => s.available)
@@ -411,13 +544,27 @@ async function main() {
       assert.equal(s.score, null);
     }
 
-    // Direct buildEnsembleReport test with synthetic active neural signals -> ensemble-neural-calibrated tier
+    // Direct buildEnsembleReport test with synthetic active neural signals.
     const doc = segment(AI_BOILERPLATE);
     const syntheticEnsemble = buildEnsembleReport({
       doc,
       perplexity: analysePerplexity(AI_BOILERPLATE, doc),
       stylometry: analyseStylometry(AI_BOILERPLATE, { segment: doc }),
-      integrity: auditIntegrity(AI_BOILERPLATE),
+      integrity: {
+        ...auditIntegrity(AI_BOILERPLATE),
+        flags: [
+          {
+            kind: "mixed-script-words",
+            count: 40,
+            severity: "high",
+            message: "Synthetic integrity-only regression signal.",
+          },
+        ],
+        homoglyphCount: 40,
+        mixedScriptWords: 40,
+        zeroWidthCount: 5,
+        bidiCount: 2,
+      },
       neural: {
         mlServiceAvailable: true,
         signals: [
@@ -464,9 +611,18 @@ async function main() {
       llm: await runLlmForensic(AI_BOILERPLATE, { useLlmForensic: false }),
       dialectRequested: "auto",
     });
-    assert.equal(syntheticEnsemble.detectorTier, "ensemble-neural-calibrated");
+    assert.equal(syntheticEnsemble.detectorTier, "ensemble-neural-heuristic");
     assert.equal(syntheticEnsemble.mlServiceAvailable, true);
     assert.ok(syntheticEnsemble.overallScore >= 70);
+    assert.ok(syntheticEnsemble.attackAudit.riskScore >= 90);
+    const integritySignal = syntheticEnsemble.signals.find(
+      (signal) => signal.category === "integrity",
+    );
+    assert.equal(integritySignal?.weight, 0);
+    const scoreFromWritingSignals = syntheticEnsemble.signals
+      .filter((signal) => signal.category !== "integrity" && signal.available && signal.score !== null)
+      .reduce((sum, signal) => sum + signal.score! * signal.weight, 0);
+    assert.equal(syntheticEnsemble.overallScore, Math.round(scoreFromWritingSignals));
   });
 
   // ------------------------------------------------------------------ 7. Full analyse.ts integration
@@ -524,7 +680,7 @@ async function main() {
     );
     assert.ok(snap.overall.auroc >= 0.85, `AUROC too low: ${snap.overall.auroc}`);
     assert.ok(snap.overall.fpr <= 0.05, `Overall FPR too high: ${snap.overall.fpr}`);
-    assert.ok(snap.overall.ece >= 0 && snap.overall.ece <= 1);
+    assert.ok(snap.overall.scoreLabelGap >= 0 && snap.overall.scoreLabelGap <= 1);
     assert.deepEqual(
       snap.byDialect.map((d) => d.slice),
       ["native", "esl", "hinglish"],

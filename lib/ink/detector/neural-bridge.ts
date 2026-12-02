@@ -30,7 +30,6 @@ const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const BREAKER_FAIL_THRESHOLD = 3;
 const BREAKER_COOLDOWN_MS = 60_000;
 
-const DEFAULT_HF_MODEL = "Hello-SimpleAI/chatgpt-detector-roberta";
 const SAFE_HF_MODEL_RE = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
 
 const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n));
@@ -119,7 +118,6 @@ function unavailableSignal(
     available: false,
     score: null,
     weight,
-    confidence: 0,
     status: "unavailable",
     summary: reason,
     metrics: {},
@@ -136,37 +134,89 @@ function parseMicroservicePayload(
   sentenceScores: Map<number, NeuralSentenceScore>;
   tokenAttributions: TokenHeatSpan[];
 } {
-  const binoObj = data?.binoculars;
+  // The Python service returns an ensemble payload (`signals`, `sentences`,
+  // `tokens`), while older deployments returned three named objects. Accept
+  // both shapes so a healthy service is not silently discarded.
+  const serviceSignals = Array.isArray(data?.signals) ? data.signals : [];
+  const signalById = new Map<string, any>(
+    serviceSignals
+      .filter((entry: any) => entry && typeof entry.id === "string")
+      .map((entry: any) => [entry.id, entry]),
+  );
+  const serviceSignal = (id: string, ...legacyKeys: string[]) =>
+    signalById.get(id) || legacyKeys.map((key) => data?.[key]).find(Boolean);
+  const makeSignal = (
+    raw: any,
+    id: DetectorSignal["id"],
+    name: string,
+    category: DetectorSignal["category"],
+    weight: number,
+  ): DetectorSignal => {
+    const score = normalizeProbTo100(
+      raw?.score ?? raw?.probability ?? raw?.ai_probability,
+    );
+    if (raw?.available === false || raw?.status === "unavailable" || score === null) {
+      return unavailableSignal(
+        id,
+        name,
+        category,
+        weight,
+        typeof raw?.summary === "string" && raw.summary
+          ? raw.summary.slice(0, 500)
+          : reasonIfMissing,
+      );
+    }
+    const metrics: Record<string, number> = Object.create(null);
+    if (
+      raw?.metrics &&
+      typeof raw.metrics === "object" &&
+      !Array.isArray(raw.metrics)
+    ) {
+      for (const [key, value] of Object.entries(
+        raw.metrics as Record<string, unknown>,
+      )) {
+        if (
+          key.length <= 80 &&
+          key !== "__proto__" &&
+          typeof value === "number" &&
+          Number.isFinite(value)
+        ) {
+          metrics[key] = value;
+        }
+      }
+    }
+    return {
+      id,
+      name: typeof raw.name === "string" ? raw.name.slice(0, 100) : name,
+      category,
+      available: true,
+      score,
+      weight:
+        typeof raw.weight === "number" && Number.isFinite(raw.weight) && raw.weight > 0
+          ? Math.min(raw.weight, 1)
+          : weight,
+      status: "active",
+      summary:
+        typeof raw.summary === "string" && raw.summary
+          ? raw.summary.slice(0, 500)
+          : `${name} returned a ${score}/100 model score; it is not a calibrated probability.`,
+      metrics,
+      detail:
+        typeof raw.version === "string"
+          ? raw.version.slice(0, 120)
+          : typeof raw.detail === "string"
+            ? raw.detail.slice(0, 240)
+            : undefined,
+    };
+  };
+
+  const binoObj = serviceSignal("cross-perplexity-binoculars", "binoculars");
   const binoScore = normalizeProbTo100(
     binoObj?.score ?? binoObj?.probability,
   );
   const binoculars: DetectorSignal =
     binoScore !== null
-      ? {
-          id: "cross-perplexity-binoculars",
-          name: "Binoculars Cross-Perplexity",
-          category: "neural",
-          available: true,
-          score: binoScore,
-          weight: 0.18,
-          confidence:
-            typeof binoObj?.confidence === "number"
-              ? clamp(binoObj.confidence, 0, 1)
-              : 0.86,
-          status: "active",
-          summary:
-            typeof binoObj?.summary === "string" && binoObj.summary
-              ? binoObj.summary
-              : `Cross-perplexity Binoculars score ${binoScore}% (${typeof binoObj?.ratio === "number" ? `ratio ${binoObj.ratio.toFixed(3)}` : "observer/performer contrast"}).`,
-          metrics: {
-            ...(typeof binoObj?.ratio === "number"
-              ? { ratio: binoObj.ratio }
-              : {}),
-            ...(typeof binoObj?.crossPerplexity === "number"
-              ? { crossPerplexity: binoObj.crossPerplexity }
-              : {}),
-          },
-        }
+      ? makeSignal(binoObj, "cross-perplexity-binoculars", "Binoculars Cross-Perplexity", "neural", 0.18)
       : unavailableSignal(
           "cross-perplexity-binoculars",
           "Binoculars Cross-Perplexity",
@@ -175,37 +225,13 @@ function parseMicroservicePayload(
           reasonIfMissing,
         );
 
-  const curvObj = data?.curvature || data?.fastDetectGpt;
+  const curvObj = serviceSignal("probability-curvature", "curvature", "fastDetectGpt");
   const curvScore = normalizeProbTo100(
     curvObj?.score ?? curvObj?.probability,
   );
   const curvature: DetectorSignal =
     curvScore !== null
-      ? {
-          id: "probability-curvature",
-          name: "Fast-DetectGPT Curvature",
-          category: "curvature",
-          available: true,
-          score: curvScore,
-          weight: 0.14,
-          confidence:
-            typeof curvObj?.confidence === "number"
-              ? clamp(curvObj.confidence, 0, 1)
-              : 0.84,
-          status: "active",
-          summary:
-            typeof curvObj?.summary === "string" && curvObj.summary
-              ? curvObj.summary
-              : `Conditional probability curvature score ${curvScore}%${typeof curvObj?.zScore === "number" ? ` (z=${curvObj.zScore.toFixed(2)})` : ""}.`,
-          metrics: {
-            ...(typeof curvObj?.curvature === "number"
-              ? { curvature: curvObj.curvature }
-              : {}),
-            ...(typeof curvObj?.zScore === "number"
-              ? { zScore: curvObj.zScore }
-              : {}),
-          },
-        }
+      ? makeSignal(curvObj, "probability-curvature", "Fast-DetectGPT Curvature", "curvature", 0.14)
       : unavailableSignal(
           "probability-curvature",
           "Fast-DetectGPT Curvature",
@@ -214,33 +240,13 @@ function parseMicroservicePayload(
           reasonIfMissing,
         );
 
-  const clsObj = data?.classifier || data?.deberta || data?.roberta;
-  const clsScore = normalizeProbTo100(clsObj?.score ?? clsObj?.probability);
+  const clsObj = serviceSignal("neural-classifier", "classifier", "deberta", "roberta");
+  const clsScore = normalizeProbTo100(
+    clsObj?.score ?? clsObj?.probability,
+  );
   const classifier: DetectorSignal =
     clsScore !== null
-      ? {
-          id: "neural-classifier",
-          name: "Neural Sequence Classifier",
-          category: "neural",
-          available: true,
-          score: clsScore,
-          weight: 0.12,
-          confidence:
-            typeof clsObj?.confidence === "number"
-              ? clamp(clsObj.confidence, 0, 1)
-              : 0.85,
-          status: "active",
-          summary:
-            typeof clsObj?.summary === "string" && clsObj.summary
-              ? clsObj.summary
-              : `${String(clsObj?.model || "DeBERTa/RoBERTa")} classifier rated ${clsScore}% AI-likely.`,
-          metrics: {
-            ...(typeof clsObj?.rawLogit === "number"
-              ? { rawLogit: clsObj.rawLogit }
-              : {}),
-          },
-          detail: typeof clsObj?.model === "string" ? clsObj.model : undefined,
-        }
+      ? makeSignal(clsObj, "neural-classifier", "Neural Sequence Classifier", "neural", 0.12)
       : unavailableSignal(
           "neural-classifier",
           "Neural Sequence Classifier",
@@ -250,56 +256,71 @@ function parseMicroservicePayload(
         );
 
   const sentenceScores = new Map<number, NeuralSentenceScore>();
-  if (Array.isArray(data?.sentenceScores)) {
-    data.sentenceScores.forEach((entry: any, i: number) => {
-      if (typeof entry === "number") {
-        const p = normalizeProbTo100(entry);
-        if (p !== null) sentenceScores.set(i, { index: i, aiProbability: p });
-      } else if (entry && typeof entry === "object") {
-        const idx =
-          typeof entry.index === "number" && Number.isInteger(entry.index)
-            ? entry.index
-            : i;
-        const p = normalizeProbTo100(
-          entry.aiProbability ?? entry.score ?? entry.probability,
-        );
-        if (p !== null) {
-          sentenceScores.set(idx, {
-            index: idx,
-            aiProbability: p,
-            perplexityProxy:
-              normalizeProbTo100(entry.perplexityProxy) ?? undefined,
-            curvatureProxy:
-              normalizeProbTo100(entry.curvatureProxy) ?? undefined,
-          });
-        }
+  const rawSentences = Array.isArray(data?.sentenceScores)
+    ? data.sentenceScores
+    : Array.isArray(data?.sentences)
+      ? data.sentences
+      : [];
+  rawSentences.forEach((entry: any, i: number) => {
+    if (typeof entry === "number") {
+      const p = normalizeProbTo100(entry);
+      if (p !== null) sentenceScores.set(i, { index: i, aiProbability: p });
+    } else if (entry && typeof entry === "object") {
+      const idx =
+        typeof entry.index === "number" && Number.isInteger(entry.index)
+          ? entry.index
+          : i;
+      const p = normalizeProbTo100(
+        entry.aiProbability ?? entry.ai_probability ?? entry.score ?? entry.probability,
+      );
+      if (p !== null && idx >= 0 && idx < 2000) {
+        sentenceScores.set(idx, {
+          index: idx,
+          aiProbability: p,
+          perplexityProxy:
+            typeof entry.perplexityProxy === "number"
+              ? entry.perplexityProxy
+              : undefined,
+          curvatureProxy:
+            typeof entry.curvatureProxy === "number"
+              ? entry.curvatureProxy
+              : undefined,
+        });
       }
-    });
-  }
+    }
+  });
 
   const tokenAttributions: TokenHeatSpan[] = [];
-  if (Array.isArray(data?.tokenAttributions)) {
-    for (const t of data.tokenAttributions.slice(0, 120)) {
-      if (
-        !t ||
-        typeof t.start !== "number" ||
-        typeof t.end !== "number" ||
-        typeof t.text !== "string" ||
-        typeof t.weight !== "number"
-      ) {
-        continue;
-      }
-      tokenAttributions.push({
-        start: t.start,
-        end: t.end,
-        text: t.text.slice(0, 80),
-        weight: Math.max(-1, Math.min(1, t.weight)),
-        reason:
-          typeof t.reason === "string" && t.reason
-            ? t.reason.slice(0, 120)
-            : "Neural token attribution",
-      });
+  const rawTokens = Array.isArray(data?.tokenAttributions)
+    ? data.tokenAttributions
+    : Array.isArray(data?.tokens)
+      ? data.tokens
+      : [];
+  for (const t of rawTokens.slice(0, 120)) {
+    if (
+      !t ||
+      typeof t.start !== "number" ||
+      typeof t.end !== "number" ||
+      typeof t.text !== "string" ||
+      typeof t.weight !== "number" ||
+      !Number.isFinite(t.start) ||
+      !Number.isFinite(t.end) ||
+      !Number.isFinite(t.weight) ||
+      t.start < 0 ||
+      t.end <= t.start
+    ) {
+      continue;
     }
+    tokenAttributions.push({
+      start: Math.floor(t.start),
+      end: Math.floor(t.end),
+      text: t.text.slice(0, 80),
+      weight: Math.max(-1, Math.min(1, t.weight)),
+      reason:
+        typeof t.reason === "string" && t.reason
+          ? t.reason.slice(0, 120)
+          : "Neural token attribution",
+    });
   }
 
   return {
@@ -315,17 +336,18 @@ async function queryHuggingFaceClassifier(
   text: string,
 ): Promise<DetectorSignal> {
   const token = process.env.HF_API_TOKEN?.trim();
-  if (!token) {
+  const rawModel = process.env.INK_HF_MODEL?.trim();
+  const model = rawModel && SAFE_HF_MODEL_RE.test(rawModel) ? rawModel : "";
+  const configuredAiLabel = process.env.INK_HF_AI_LABEL?.trim().toLowerCase();
+  if (!token || !model) {
     return unavailableSignal(
       "neural-classifier",
       "Neural Sequence Classifier",
       "neural",
       0.12,
-      "External ML detector (INK_DETECTOR_URL) and HuggingFace Inference API (HF_API_TOKEN) are not configured.",
+      "Hugging Face detection is not configured. Set HF_API_TOKEN and an explicitly reviewed INK_HF_MODEL; generic LLM models are not AI detectors.",
     );
   }
-  const rawModel = process.env.INK_HF_MODEL?.trim() || DEFAULT_HF_MODEL;
-  const model = SAFE_HF_MODEL_RE.test(rawModel) ? rawModel : DEFAULT_HF_MODEL;
   const breakerKey = `hf:${model}`;
 
   if (isBreakerOpen(breakerKey)) {
@@ -369,13 +391,15 @@ async function queryHuggingFaceClassifier(
         continue;
       }
       const label = item.label.toLowerCase();
-      if (
-        /(?:fake|ai|chatgpt|generated|machine|synthetic|label_1)/.test(label)
-      ) {
+      if (configuredAiLabel && label === configuredAiLabel) {
         aiProb = clamp(item.score * 100);
         break;
       }
-      if (/(?:real|human|organic|label_0)/.test(label)) {
+      if (/^(?:ai|fake|chatgpt|generated|machine|synthetic)(?:[-_].*)?$/.test(label)) {
+        aiProb = clamp(item.score * 100);
+        break;
+      }
+      if (/^(?:real|human|organic)(?:[-_].*)?$/.test(label)) {
         aiProb = clamp((1 - item.score) * 100);
       }
     }
@@ -393,10 +417,9 @@ async function queryHuggingFaceClassifier(
       available: true,
       score,
       weight: 0.12,
-      confidence: 0.82,
       status: "active",
-      summary: `HuggingFace ${model} rated ${score}% AI-likely.`,
-      metrics: { aiProbability: Math.round(aiProb * 10) / 10 },
+      summary: `Hugging Face checkpoint ${model} returned ${score}/100 model score. Check its model card and validation before interpreting it; this is not a calibrated probability.`,
+      metrics: { normalizedModelScore: Math.round(aiProb * 10) / 10 },
       detail: model,
     };
   } catch (err) {
@@ -416,29 +439,37 @@ export async function queryNeuralBridge(
   text: string,
   sentences: Sentence[],
   dialect: DialectProfile = "auto",
+  allowExternal = true,
 ): Promise<NeuralBridgeResult> {
-  const serviceUrl = resolveServiceUrl(process.env.INK_DETECTOR_URL);
+  const serviceUrl = allowExternal
+    ? resolveServiceUrl(process.env.INK_DETECTOR_URL)
+    : null;
+  const unavailableReason = allowExternal
+    ? "External ML microservice (INK_DETECTOR_URL) is not configured."
+    : "External detector services were not enabled for this scan.";
 
   let binoculars = unavailableSignal(
     "cross-perplexity-binoculars",
     "Binoculars Cross-Perplexity",
     "neural",
     0.18,
-    "External ML microservice (INK_DETECTOR_URL) is not configured.",
+    unavailableReason,
   );
   let curvature = unavailableSignal(
     "probability-curvature",
     "Fast-DetectGPT Curvature",
     "curvature",
     0.14,
-    "External ML microservice (INK_DETECTOR_URL) is not configured.",
+    unavailableReason,
   );
   let classifier = unavailableSignal(
     "neural-classifier",
     "Neural Sequence Classifier",
     "neural",
     0.12,
-    "External ML detector (INK_DETECTOR_URL) and HF_API_TOKEN are not configured.",
+      allowExternal
+      ? "External ML detector (INK_DETECTOR_URL) and explicitly configured Hugging Face model are not available."
+      : unavailableReason,
   );
   let sentenceScores = new Map<number, NeuralSentenceScore>();
   let tokenAttributions: TokenHeatSpan[] = [];
@@ -492,7 +523,12 @@ export async function queryNeuralBridge(
   }
 
   // Fallback to HuggingFace Inference API for the classifier signal when configured.
-  if (!classifier.available && process.env.HF_API_TOKEN?.trim()) {
+  if (
+    allowExternal &&
+    !classifier.available &&
+    process.env.HF_API_TOKEN?.trim() &&
+    process.env.INK_HF_MODEL?.trim()
+  ) {
     classifier = await queryHuggingFaceClassifier(text);
   }
 
