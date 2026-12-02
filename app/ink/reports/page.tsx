@@ -52,7 +52,15 @@ function formatDelta(delta: number | null, unit?: string): string {
   if (delta === null || !Number.isFinite(delta)) return "—";
   const sign = delta > 0 ? "+" : "";
   const rounded = Math.round(delta * 10) / 10;
-  return `${sign}${rounded}${unit === "%" ? "%" : unit ? ` ${unit}` : ""}`;
+  const suffix =
+    unit === "%"
+      ? "%"
+      : unit === "score"
+        ? " points"
+        : unit
+          ? ` ${unit}`
+          : "";
+  return `${sign}${rounded}${suffix}`;
 }
 
 export default function InkReportsPage() {
@@ -495,8 +503,11 @@ export default function InkReportsPage() {
                     }}
                   >
                     <strong>
-                      {m.before ?? "—"} → {m.after ?? "—"}
-                      {m.unit === "%" ? "%" : ""}
+                      {m.before ?? "—"}
+                      {m.unit === "%" ? "%" : m.unit === "score" ? "/100" : ""}
+                      {" → "}
+                      {m.after ?? "—"}
+                      {m.unit === "%" ? "%" : m.unit === "score" ? "/100" : ""}
                     </strong>
                     <span
                       className="ink-tag"

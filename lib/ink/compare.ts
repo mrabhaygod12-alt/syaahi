@@ -236,7 +236,7 @@ export function compareReports(
   const metrics: CompareReportResult["metrics"] = {
     words: makeDelta("Words", left.words, right.words, "words"),
     similarity: makeDelta("Similarity", leftSim, rightSim, "%"),
-    aiScore: makeDelta("Writing-pattern signal", leftAi, rightAi, "points"),
+    aiScore: makeDelta("Writing-pattern signal", leftAi, rightAi, "score"),
     styleFootprint: makeDelta(
       "Style Footprint",
       left.style.footprint,
