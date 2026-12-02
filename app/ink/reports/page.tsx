@@ -387,7 +387,7 @@ export default function InkReportsPage() {
                             className="ink-band-pill"
                             data-band={r.aiBand || "uncertain"}
                           >
-                            {Math.round(r.aiScore)}% AI
+                            {Math.round(r.aiScore)}/100 writing-pattern signal
                             {r.aiBand ? ` · ${BAND_TEXT[r.aiBand]}` : ""}
                           </span>
                         )}

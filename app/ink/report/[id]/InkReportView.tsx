@@ -77,7 +77,7 @@ const TABS: Array<[Tab, string]> = [
 
 const LAYERS: Array<[LayerMode, string]> = [
   ["all", "All Layers"],
-  ["ai", "AI Heatmap"],
+  ["ai", "Pattern Heatmap"],
   ["sources", "Sources & Paraphrase"],
   ["citations", "Citations & Claims"],
   ["integrity", "Integrity Flags"],
@@ -115,7 +115,7 @@ const CANONICAL_SIGNALS: Array<{
   },
   {
     id: "llm-forensic",
-    name: "LLM Forensic Critic",
+    name: "Optional AI writing-pattern critique",
     category: "forensic",
   },
   {

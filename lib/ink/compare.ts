@@ -236,7 +236,7 @@ export function compareReports(
   const metrics: CompareReportResult["metrics"] = {
     words: makeDelta("Words", left.words, right.words, "words"),
     similarity: makeDelta("Similarity", leftSim, rightSim, "%"),
-    aiScore: makeDelta("AI Authorship Signal", leftAi, rightAi, "%"),
+    aiScore: makeDelta("Writing-pattern signal", leftAi, rightAi, "points"),
     styleFootprint: makeDelta(
       "Style Footprint",
       left.style.footprint,
@@ -332,7 +332,7 @@ export function compareReports(
   if (metrics.aiScore.delta !== null) {
     const sign = metrics.aiScore.delta > 0 ? "+" : "";
     summaryParts.push(
-      `AI signal shifted ${sign}${metrics.aiScore.delta}% (${leftAi}% -> ${rightAi}%)`,
+      `Writing-pattern signal shifted ${sign}${metrics.aiScore.delta} points (${leftAi}/100 -> ${rightAi}/100)`,
     );
   } else {
     const sign = (metrics.styleFootprint.delta || 0) > 0 ? "+" : "";

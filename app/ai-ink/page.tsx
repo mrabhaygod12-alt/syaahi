@@ -2,76 +2,77 @@ import ProductPage from "@/components/ProductPage";
 import { pageMeta, SITE, jsonLd, faqSchema } from "@/lib/seo";
 
 export const metadata = pageMeta({
-  title:
-    "AI Ink 3.0: calibrated AI detection, plagiarism & forensic dossier",
+  title: "AI Ink by Syaahii: writing-pattern and source review",
   path: "/ai-ink",
   description:
-    "Analyze PDF, DOCX, TXT, Markdown, and LaTeX drafts with AI Ink 3.0: multi-signal AI authorship heatmaps, ESL/Hinglish dialect calibration, paraphrase & source similarity, DOI checks, batch queues, and QR-verified forensic PDFs.",
+    "Review document writing-pattern signals, compare selected sources, inspect citations and text integrity, and export a private report. Results support human review and do not prove authorship or misconduct.",
 });
 
 const faqs = [
   {
-    q: "How does AI Ink 3.0 evaluate AI-assisted writing?",
-    a: "AI Ink runs a calibrated multi-signal ensemble combining deterministic conditional compression perplexity and burstiness, 36-feature computational stylometry, and an adversarial Unicode/humanizer audit—plus an optional LLM forensic critic and external Binoculars, Fast-DetectGPT, and transformer sequence classifiers when configured. Every report discloses the active detector tier, 95% confidence interval, and sentence-level causal explanations.",
+    q: "What does the AI writing-pattern review tell me?",
+    a: "AI Ink combines local text-statistics and writing-style cues into a heuristic writing-pattern indicator. It is not a probability, a percentage of AI-written words, or proof of who wrote a document. Optional configured services are identified separately when they return a result. A qualified person should review the document and evidence before making a decision.",
   },
   {
-    q: "Does AI Ink unfairly flag non-native English (ESL) or Hinglish writers?",
-    a: "AI Ink explicitly detects dialect profiles (Academic, General, Non-native/ESL, Hindi/Hinglish, and Technical), applies strict word-boundary pattern matching instead of naive substring rules, adjusts calibration priors for dialect register, and publishes subgroup false-positive rates on our public Benchmarks portal.",
+    q: "Does AI Ink correct its score for ESL or Hinglish writing?",
+    a: "No. Writing context can affect automated text signals. AI Ink may show a descriptive writing-context profile, but it does not adjust the result for a dialect or claim validated fairness across languages or groups. Current evaluation results apply only to the named benchmark corpus.",
   },
   {
-    q: "Can AI Ink detect paraphrased passages and exact text overlap?",
-    a: "Yes. Exact matching uses 8-word shingling with 12+ word runs without double-counting overlapping sources. Separately, our semantic/paraphrase detector uses skip-bigrams, 4-gram Jaccard, and weighted IDF overlap to surface rewritten and patchwritten passages alongside exact source excerpts.",
+    q: "What does source similarity compare?",
+    a: "It compares extracted text only with the sources available to and selected for that scan, such as material you add, your private index, configured public search results, or eligible research abstracts. The report identifies the sources it actually compared. It does not include Turnitin’s student-paper repository or licensed publisher full text.",
+  },
+  {
+    q: "Does AI Ink detect hallucinations or verify that claims are true?",
+    a: "No. It can flag some citation-structure issues, uncited claim candidates, and DOI metadata for review. A resolved reference or a relevant search result does not prove that a claim is true or supported. AI Ink is not a fact-checking service.",
+  },
+  {
+    q: "Does AI Ink provide expert feedback?",
+    a: "No human expert review is included. A separate, optional AI writing critique may be available when the configured provider is working; its output is AI-generated feedback, not expert advice or an authorship finding.",
   },
   {
     q: "What file formats and batch workflows are supported?",
-    a: "Upload searchable PDF or DOCX files up to 10 MB, or UTF-8/UTF-16 TXT, Markdown, and LaTeX files up to 500 KB (200–120,000 characters per document). Use Batch Queue to check up to 20 documents simultaneously with cohort KPIs and cross-submission overlap detection.",
+    a: "AI Ink accepts searchable PDF and DOCX files up to 10 MB, or TXT, Markdown, and LaTeX files up to 500 KB. Scans support 200–120,000 characters per document. Batch Queue accepts up to 20 documents. Scanned-image OCR and embedded figure or image authorship analysis are not included.",
   },
   {
-    q: "What adversarial evasion tricks does AI Ink catch?",
-    a: "The integrity auditor scans for Cyrillic, Greek, and Mathematical Alphanumeric homoglyphs, hidden zero-width characters, bidirectional control overrides, punctuation jitter, and synonym-swap humanizer signatures.",
+    q: "Is AI Ink equivalent to Turnitin, GPTZero, Originality.ai, or Copyleaks?",
+    a: "No. AI Ink has not been independently evaluated head-to-head against those services and does not claim equivalent accuracy, source coverage, or detector capabilities. It does not access Turnitin’s paper repository or provide licensed publisher full-text matching.",
   },
   {
-    q: "How do forensic PDF dossiers and public verification links work?",
-    a: "Every report can export a forensic PDF embedded with a verification QR code and SHA-256 document fingerprint. You can also generate a revocable /ink/verify/[token] link that lets reviewers confirm the report hash, calibrated AI band, and similarity score without exposing your private sources or email.",
+    q: "How do citation and reference checks work?",
+    a: "AI Ink checks supported citation and reference patterns, surfaces some uncited claim candidates, and can optionally send DOI identifiers to configured metadata services such as Crossref. These checks can miss issues and do not establish that a source supports the surrounding claim.",
   },
   {
-    q: "Does AI Ink search Google Scholar, Turnitin, or analyze images?",
-    a: "No. AI Ink never misrepresents external database coverage: Turnitin and paywalled publisher corpora are not connected, Google Scholar is offered as a manual lookup, and image pixels/charts are not analyzed for AI origin. Opt-in research discovery queries OpenAlex and Crossref abstracts, and DOI verification checks Crossref (and Scopus when configured).",
-  },
-  {
-    q: "Who can access AI Ink and are papers kept private?",
-    a: "AI Ink works across both Student and Writer workspaces using wallet credits, a purchased pack, or an active subscription. Submissions remain private to your account and are never added to any shared student repository.",
+    q: "Are reports private?",
+    a: "Reports are private to your account unless you create a share link. Optional external services are described in the scan settings; enabling them may send document text, selected excerpts, or identifiers to those services. Review those controls before starting a scan.",
   },
 ];
 
 export default function Page() {
   return (
     <ProductPage
-      title="Forensic clarity for every draft."
-      kicker="AI INK 3.0 BY SYAAHII"
+      title="A clearer review of every draft."
+      kicker="AI INK BY SYAAHII"
       path="/ai-ink"
-      lede="Multi-signal AI authorship heatmaps, exact and paraphrased source matching, citation auditing, batch cohort queues, and open calibration benchmarks—built for writers, students, and researchers."
+      lede="Inspect heuristic writing-pattern indicators, source matches, citation structure, and text-integrity signals in one private report. Every result shows its scope and limits."
       schema={{
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        name: "AI Ink 3.0 by Syaahii",
+        name: "AI Ink by Syaahii",
         url: `${SITE.url}/ai-ink`,
         applicationCategory: "EducationalApplication",
         operatingSystem: "Web browser",
         description:
-          "Calibrated multi-signal AI authorship heatmaps, source similarity and paraphrase review, reference/DOI auditing, batch document queues, and SHA-256 verified forensic PDF dossiers.",
+          "Private document review with heuristic writing-pattern signals, selected-source comparisons, citation and DOI checks, text-integrity findings, and downloadable reports.",
         featureList: [
-          "Sentence & token-level AI authorship heatmaps",
-          "Perplexity, burstiness, stylometry & adversarial Unicode ensemble",
-          "ESL and Hindi/Hinglish dialect fairness calibration",
-          "PDF, DOCX, TXT, Markdown & LaTeX import",
+          "Heuristic writing-pattern indicators with signal-level disclosure",
+          "Exact and fuzzy text matching against sources available to the scan",
+          "Citation structure and optional DOI metadata checks",
+          "Separate text-integrity review",
+          "PDF, DOCX, TXT, Markdown, and LaTeX import",
           "Batch document queue for up to 20 files",
-          "Exact shingling & paraphrase overlap comparison",
-          "Reference-list audit & Crossref DOI verification",
-          "QR-verified forensic PDF dossier & public /ink/verify links",
-          "Public AUROC, ECE & dialect fairness benchmarks",
+          "Private report export and optional revocable verification links",
         ],
-        dateModified: "2026-12-02",
+        dateModified: "2026-12-03",
         publisher: { "@type": "Organization", name: "Syaahii", url: SITE.url },
       }}
     >
@@ -81,13 +82,13 @@ export default function Page() {
       />
 
       <section className="product-answer">
-        <p className="small">Updated 2 December 2026</p>
-        <h2>What is AI Ink 3.0?</h2>
+        <p className="small">Updated 3 December 2026</p>
+        <h2>What AI Ink checks</h2>
         <p>
-          AI Ink is Syaahii’s forensic writing and research integrity studio.
-          Instead of a single opaque percentage, every report pairs calibrated
-          AI authorship signals with exact and paraphrased source evidence,
-          reference verification, and tamper-evident export.
+          AI Ink is a document-review tool. It reports heuristic writing-pattern
+          signals separately from source similarity, citation structure, and
+          text-integrity findings. These checks answer different questions and
+          should be interpreted with the document and original sources in view.
         </p>
         <div className="product-link-row">
           <a className="btn dark" href="/ink">
@@ -97,30 +98,30 @@ export default function Page() {
             Batch Document Queue
           </a>
           <a className="btn light" href="/ink/benchmarks">
-            Accuracy &amp; Benchmarks
+            Evaluation notes
           </a>
         </div>
       </section>
 
       <section>
-        <h2>Built for transparent forensic review.</h2>
+        <h2>Four kinds of evidence, kept separate.</h2>
         <div className="product-feature-grid">
           {[
             {
-              title: "Interactive AI & Token Heatmaps",
-              body: "Inspect sentence-by-sentence AI probability bands, perplexity/burstiness/curvature mini-bars, causal explanations, and trigger token attributions.",
+              title: "Writing-pattern indicators",
+              body: "Review a heuristic score and the signals that ran. It is not a calibrated probability, a percentage of AI-written words, or a causal explanation of authorship.",
             },
             {
-              title: "Dialect-Fair Calibration",
-              body: "Explicit calibration profiles for Academic, ESL, and Hindi/Hinglish prose prevent false-positive spikes on structured non-native writing.",
+              title: "Selected-source comparison",
+              body: "Inspect exact and fuzzy matches against the sources available to the scan. Results do not imply access to an institution’s private paper repository or every web page.",
             },
             {
-              title: "Batch Cohort Queue & Compare",
-              body: "Upload up to 20 PDF, DOCX, or text files simultaneously, monitor cohort risk metrics, and diff any two report snapshots side by side.",
+              title: "Citation and DOI review",
+              body: "Find supported citation/reference structure issues and optionally verify DOI metadata. A DOI match does not confirm that a reference supports a claim.",
             },
             {
-              title: "Forensic PDF & SHA-256 Verification",
-              body: "Export QR-embedded forensic PDF dossiers or issue revocable /ink/verify links backed by SHA-256 content hashes.",
+              title: "Text-integrity review",
+              body: "See detectable text and Unicode anomalies in a separate section. They can be reviewed as document properties; they do not establish intent or AI use.",
             },
           ].map((x) => (
             <article className="card" key={x.title}>
@@ -132,25 +133,26 @@ export default function Page() {
       </section>
 
       <section className="product-answer">
-        <h2>Honest architecture and open benchmarks.</h2>
+        <h2>Know what the result can support.</h2>
         <p>
-          Every report discloses which detector tier executed—local
-          deterministic statistical &amp; stylometry, LLM forensic rubric, or
-          external neural detectors—alongside 95% confidence bounds and real
-          measured AUROC, ECE, and subgroup false-positive metrics.
+          Reports identify available methods, optional services, and compared
+          sources where those details are available. AI Ink’s in-repo benchmark
+          is a small corpus-specific evaluation, not independent proof of
+          performance across languages, writing genres, or new AI models.
         </p>
         <p>
-          Similarity and AI signals are evidence for human judgment, never
-          automated plagiarism or misconduct verdicts.
+          Similarity is not a plagiarism verdict. Citation checks are not
+          fact-checking. Writing-pattern signals do not prove authorship. The
+          results are intended to support careful human review.
         </p>
         <div className="product-link-row">
-          <a href="/ink/benchmarks">Explore calibration &amp; bias benchmarks →</a>
+          <a href="/ink/benchmarks">Explore evaluation notes →</a>
           <a href="/ink/how-it-works">Read full methodology &amp; limits →</a>
         </div>
       </section>
 
       <section>
-        <h2>Questions about AI Ink 3.0</h2>
+        <h2>Questions about AI Ink</h2>
         {faqs.map((f, i) => (
           <details
             className="card"
@@ -165,10 +167,11 @@ export default function Page() {
       </section>
 
       <section className="product-answer">
-        <h2>Connected across your Syaahii workspace.</h2>
+        <h2>Review the sources behind a result.</h2>
         <p>
-          Check drafts directly against your saved lessons, uploaded study PDFs,
-          and private research index across both Student and Writer accounts.
+          When you add sources or enable discovery, the report lists the
+          comparison scope and available provenance. Check the original source
+          before drawing a conclusion.
         </p>
         <a href="/ink">Scan Studio</a> · <a href="/ink/batch">Batch Queue</a> ·{" "}
         <a href="/ink/benchmarks">Benchmarks</a> ·{" "}

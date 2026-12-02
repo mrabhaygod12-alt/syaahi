@@ -680,8 +680,8 @@ export default function InkBatchPage() {
 
           <label className="ink-web-toggle">
             <span>
-              <strong>LLM forensic critic</strong>
-              <small>Send up to 5,500 characters to the configured AI provider; its critique adds one low-weight writing-pattern signal</small>
+              <strong>Optional AI writing-pattern critique</strong>
+              <small>Send up to 5,500 characters to the configured AI provider; AI-generated feedback adds one low-weight heuristic signal and is not human expert review</small>
             </span>
             <input
               type="checkbox"

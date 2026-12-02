@@ -4,7 +4,7 @@ import { CtaBand, PageHero } from "@/components/site";
 export const metadata = pageMeta({
   title: "Learning & Writing Tools: Notes, Assignments, AI Ink and Presentations",
   description:
-    "Explore Syaahi tools for students, teachers, professionals and writers: notes, Assignment Studio, AI Ink 3.0 originality & authorship checks, editable AI presentations, recall practice and reviewed publication.",
+    "Explore Syaahi tools for students, teachers, professionals and writers: notes, Assignment Studio, AI Ink document review, editable AI presentations, recall practice and reviewed publication.",
   path: "/features",
 });
 
@@ -101,14 +101,14 @@ const features = [
   ],
   [
     "16",
-    "AI Ink 3.0: Authorship & Originality",
-    "Seven-signal AI authorship ensemble calibrated for ESL and Hinglish writing, sentence heatmaps, source similarity, DOI reference audits, and QR-verified forensic PDFs.",
+    "AI Ink: Writing & Source Review",
+    "Review heuristic writing-pattern signals separately from selected-source matches, citation structure, DOI metadata checks and text-integrity findings.",
     "/ai-ink",
   ],
   [
     "17",
-    "AI Ink Batch Queue & Benchmarks",
-    "Scan up to 20 documents together with cross-submission overlap checks, compare report versions side by side, and inspect live calibration benchmarks.",
+    "AI Ink Batch Queue & Evaluation Notes",
+    "Scan up to 20 documents, compare report versions and inspect corpus-scoped evaluation results. AI Ink has not been tested head-to-head against commercial detectors.",
     "/ink/benchmarks",
   ],
 ] as const;
@@ -152,8 +152,8 @@ export default function Features() {
       </section>
       <section className="wrap feature-safety-note">
         <div className="product-link-row">
-          <a href="/ai-ink">AI Ink 3.0 forensic studio</a>
-          <a href="/ink/benchmarks">AI Ink calibration & benchmarks</a>
+          <a href="/ai-ink">AI Ink document review studio</a>
+          <a href="/ink/benchmarks">AI Ink evaluation notes</a>
           <a href="/writing/features">Writer and publishing tools</a>
           <a href="/ai-presentations">Presentation design engine</a>
           <a href="/syaahi">What is Syaahi?</a>

@@ -27,7 +27,7 @@ function skippedSignal(
     rubric: null,
     signal: {
       id: "llm-forensic",
-      name: "LLM Forensic Critic",
+      name: "Optional AI writing-pattern critique",
       category: "forensic",
       available: false,
       score: null,
@@ -75,13 +75,13 @@ export async function runLlmForensic(
   if (opts.useLlmForensic !== true) {
     return skippedSignal(
       "skipped",
-      "LLM forensic critic was disabled for this analysis.",
+      "Optional AI writing-pattern critique was disabled for this analysis.",
     );
   }
   if (text.trim().length < 250) {
     return skippedSignal(
       "skipped",
-      "Submission under 250 characters; LLM forensic critic skipped.",
+      "Submission under 250 characters; optional AI writing-pattern critique skipped.",
     );
   }
 
@@ -89,7 +89,7 @@ export async function runLlmForensic(
   if (eligibleProviders().length === 0) {
     return skippedSignal(
       "unavailable",
-      "No LLM provider API key configured; LLM forensic critic skipped.",
+      "No AI provider API key configured; optional writing-pattern critique skipped.",
     );
   }
 
@@ -137,7 +137,7 @@ export async function runLlmForensic(
     if (!parsed) {
       return skippedSignal(
         "unavailable",
-        "LLM forensic critic returned non-JSON output and was excluded.",
+        "Optional AI writing-pattern critique returned unusable output and was excluded.",
       );
     }
 
@@ -183,7 +183,7 @@ export async function runLlmForensic(
       rubric,
       signal: {
         id: "llm-forensic",
-        name: "LLM Forensic Critic",
+        name: "Optional AI writing-pattern critique",
         category: "forensic",
         available: true,
         score: verdictScore,
@@ -205,7 +205,7 @@ export async function runLlmForensic(
     const msg = err instanceof Error ? err.message : "provider unavailable";
     return skippedSignal(
       "unavailable",
-      `LLM forensic critic unavailable (${msg}).`,
+      `Optional AI writing-pattern critique unavailable (${msg}).`,
     );
   }
 }

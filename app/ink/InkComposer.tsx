@@ -773,16 +773,75 @@ export default function InkComposer() {
           </div>
 
           <div className="ink-scan-included">
-            <span className="ink-scan-included-label">Included in this review</span>
-            <div className="ink-scan-chips">
-              <span>Writing-pattern signals</span>
-              <span>Citations</span>
-              <span>Text integrity</span>
+            <span className="ink-scan-included-label">Checks in this report</span>
+            <div className="ink-review-check-grid">
+              <article className="ink-review-check">
+                <span className="ink-review-check-icon" aria-hidden="true">
+                  <ScanLine size={17} />
+                </span>
+                <span className="ink-review-check-copy">
+                  <strong>Writing patterns</strong>
+                  <small>Heuristic signals, not authorship proof</small>
+                </span>
+                <span className="ink-review-check-status">Included</span>
+              </article>
+              <article className="ink-review-check">
+                <span className="ink-review-check-icon" aria-hidden="true">
+                  <Layers size={17} />
+                </span>
+                <span className="ink-review-check-copy">
+                  <strong>Source similarity</strong>
+                  <small>Only sources available to this scan</small>
+                </span>
+                <span
+                  className="ink-review-check-status"
+                  data-optional={
+                    comparisonCount === 0 && !useIndex ? "true" : undefined
+                  }
+                >
+                  {comparisonCount > 0
+                    ? `${comparisonCount} added`
+                    : useIndex
+                      ? "Index on"
+                      : "Optional"}
+                </span>
+              </article>
+              <article className="ink-review-check">
+                <span className="ink-review-check-icon" aria-hidden="true">
+                  <FileText size={17} />
+                </span>
+                <span className="ink-review-check-copy">
+                  <strong>Citation structure</strong>
+                  <small>Reference links and uncited claim candidates</small>
+                </span>
+                <span className="ink-review-check-status">Included</span>
+              </article>
+              <article className="ink-review-check">
+                <span className="ink-review-check-icon" aria-hidden="true">
+                  <ShieldCheck size={17} />
+                </span>
+                <span className="ink-review-check-copy">
+                  <strong>Text integrity</strong>
+                  <small>Unicode and formatting anomalies</small>
+                </span>
+                <span className="ink-review-check-status">Included</span>
+              </article>
             </div>
             <p>
-              Similarity matching runs only against sources you add or select.
-              Images and figures are not assessed.
+              Similarity is not a plagiarism verdict. Citation checks do not
+              verify whether claims are true. AI Ink does not include human
+              expert review or image-authorship detection.
             </p>
+            <button
+              type="button"
+              className="ink-source-button ink-review-source-action"
+              disabled={!!busy}
+              onClick={() => setSourcesOpen(true)}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>Manage comparison sources</span>
+              <span className="ink-source-count">{comparisonCount}</span>
+            </button>
           </div>
 
           <details className="ink-advanced-checks">
@@ -815,17 +874,6 @@ export default function InkComposer() {
                   Context can affect style signals; it cannot establish who wrote a text.
                 </p>
               </div>
-
-              <button
-                type="button"
-                className="ink-source-button"
-                disabled={!!busy}
-                onClick={() => setSourcesOpen(true)}
-              >
-                <Plus size={16} aria-hidden="true" />
-                <span>Add comparison sources</span>
-                <span className="ink-source-count">{comparisonCount}</span>
-              </button>
 
               <label className="ink-web-toggle">
                 <span>
@@ -907,7 +955,7 @@ export default function InkComposer() {
               <label className="ink-web-toggle">
                 <span>
                   <strong>AI writing-pattern critique</strong>
-                  <small>Send up to 5,500 characters to the configured AI provider; its critique adds one low-weight writing-pattern signal</small>
+                  <small>Send up to 5,500 characters to the configured AI provider; its AI-generated critique adds one low-weight heuristic signal, not human expert feedback</small>
                 </span>
                 <input
                   type="checkbox"
@@ -1011,7 +1059,7 @@ export default function InkComposer() {
                     {r.aiBand && (
                       <span className="ink-band-pill" data-band={r.aiBand}>
                         {typeof r.aiScore === "number"
-                          ? `${Math.round(r.aiScore)}% ${BAND_LABELS[r.aiBand]}`
+                          ? `${Math.round(r.aiScore)}/100 · ${BAND_LABELS[r.aiBand]}`
                           : BAND_LABELS[r.aiBand]}
                       </span>
                     )}
